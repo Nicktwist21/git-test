@@ -1,0 +1,502 @@
+/* Career hub UI: Readiness, Portfolio Lab, DeFi math, Reports, Job match. Talks to app.js through `api`. */
+function makeCareer(api) {
+  const esc = api.esc, inline = api.inline, hl = api.hl, plural = api.plural;
+  const S = () => api.S();
+  const SUBS = [["ready", "Readiness"], ["lab", "Lab"], ["acct", "DeFi math"], ["reports", "Reports"], ["jobs", "Job match"]];
+  const M = { lab: null, acct: null, fnd: null, job: null, jobText: "", jobName: "", acctIn: {}, acctMsg: {}, acctHint: {}, ex: {}, fres: {}, plan: false, copied: "", why: false, savedMsg: "" };
+  const pct = (x) => Math.round(x * 100);
+  const bar = (x, cls) => `<div class="bar2 ${cls || ""}"><span style="width:${Math.max(0, Math.min(100, pct(x)))}%"></span></div>`;
+  const hrs = (min) => (min >= 90 ? (min / 60).toFixed(min >= 600 ? 0 : 1) + " hours" : Math.round(min) + " minutes");
+  const labBy = (id) => LAB.find((l) => l.id === id);
+  const acctBy = (id) => ACCT.find((w) => w.id === id);
+  const fndBy = (id) => FINDINGS.find((f) => f.id === id);
+  const cBy = (id) => api.byId[id];
+  const LABCLS = { L1: ["Reentrancy"], L2: ["Vault inflation", "Precision loss"], L3: ["Invariant testing"], L4: ["Oracle manipulation", "Front-running and MEV"], L5: [], L6: ["Invariant testing"] };
+
+  /* ---------- helpers ---------- */
+  function copyText(text, key) {
+    const done = () => { M.copied = key; api.render(); setTimeout(() => { M.copied = ""; api.render(); }, 1400); };
+    const fall = () => {
+      const t = document.createElement("textarea"); t.value = text; t.style.cssText = "position:fixed;opacity:0;top:0;left:0";
+      document.body.appendChild(t); t.select();
+      try { document.execCommand("copy"); done(); } catch (e) {}
+      t.remove();
+    };
+    try { navigator.clipboard.writeText(text).then(done, fall); } catch (e) { fall(); }
+  }
+  const copyBtn = (key, label) => `<button class="btn small" data-act="c-copy" data-key="${key}">${M.copied === key ? "Copied" : label}</button>`;
+  function ensureLab(id) { const s = S(); const L = labBy(id); const e = s.lab[id] || (s.lab[id] = { ck: [], f: {} }); while (e.ck.length < L.steps.length) e.ck.push(false); return e; }
+  function ensureFnd(id) { const s = S(); return s.fnd[id] || (s.fnd[id] = { best: 0, runs: 0, draft: {}, last: null }); }
+  function ensureAcct(id) { const s = S(); const w = acctBy(id); const e = s.acct[id] || (s.acct[id] = { r: [], n: [] }); while (e.r.length < w.q.length) { e.r.push(0); e.n.push(0); } return e; }
+
+  /* ---------- navigation ---------- */
+  function go(t, id) {
+    const s = S();
+    if (t === "q") return api.goQ(id);
+    if (t === "arena") { s.view = "arena"; return; }
+    s.view = "career";
+    if (t === "lab") { s.csub = "lab"; M.lab = id || null; }
+    else if (t === "acct") { s.csub = "acct"; M.acct = id || null; }
+    else if (t === "find") { s.csub = "reports"; M.fnd = id || null; }
+    else if (t === "jobs") s.csub = "jobs";
+    else if (t === "ready") s.csub = "ready";
+  }
+  function gateGo(g) {
+    const s = S();
+    if (g.go.t === "tab") { const v = g.go.v; if (v === "lab" || v === "reports") { s.view = "career"; s.csub = v; M[v === "lab" ? "lab" : "fnd"] = null; } else s.view = v; }
+    else if (g.go.t === "train") { s.view = "train"; }
+    else if (g.go.t === "today") { s.view = "today"; }
+  }
+  const goBtn = (t, id, label, cls) => `<button class="btn small ${cls || ""}" data-act="c-go" data-t="${t}" data-id="${esc(id)}">${label}</button>`;
+
+  /* ---------- readiness ---------- */
+  let memo = null;
+  function ready() {
+    const s = S();
+    const key = [s.role, JSON.stringify([s.status, s.sr, s.lab, s.acct, s.arena, s.fnd, s.act, s.jobs]), Model.dayNum()].join("|");
+    if (memo && memo.key === key) return memo.v;
+    const ns = Model.nextSteps(s, s.role, 6);
+    const v = { r: ns.base, steps: ns.steps, plan: Model.plan(s, s.role), all: ROLES.map((r) => Model.readiness(s, r.id)) };
+    memo = { key, v };
+    return v;
+  }
+  function stepAct(a) {
+    if (a.t === "q" && a.ids) return `<button class="btn small" data-act="c-go" data-t="tab" data-id="train">Open Train</button>`;
+    return goBtn(a.t, a.id, a.t === "q" ? "Open" : a.t === "lab" ? "Open project" : a.t === "acct" ? "Open" : a.t === "arena" ? "Open Arena" : "Write it");
+  }
+  function areaGo(k) {
+    const s = S();
+    const first = (list, fn) => list.find((x) => !fn(x));
+    if (k === "A") { const c = first(CHALLENGES.filter((c) => !c.sec && !Model.FOUNDRY_Q.includes(c.id)), (c) => s.status[c.id]); return c ? goBtn("q", c.id, "Next lesson") : ""; }
+    if (k === "B") { const c = first(CHALLENGES.filter((c) => c.sec), (c) => s.status[c.id]); return c ? goBtn("q", c.id, "Next lesson") : ""; }
+    if (k === "C") { const id = Model.FOUNDRY_Q.find((i) => !s.status[i]); return id ? goBtn("q", id, "Next test lesson") : goBtn("tab", "lab", "Open Lab"); }
+    if (k === "D") { const w = ACCT.find((x) => Model.acctScore(s, x.id) < 0.8); return w ? goBtn("acct", w.id, "Next walkthrough") : ""; }
+    if (k === "E") { const d = DRILLS.find((x) => Model.arenaPct(s, x.id) < 0.5); return d ? goBtn("arena", d.id, "Open Arena") : ""; }
+    if (k === "F") { const f = FINDINGS.find((x) => Model.fndScore(s, x.id) < 0.7); return f ? goBtn("find", f.id, "Next write-up") : ""; }
+    if (k === "G") { const l = LAB.find((x) => !Model.labState(s, x).shipped); return l ? goBtn("lab", l.id, "Open project") : ""; }
+    return `<button class="btn small" data-act="today">Today's reviews</button>`;
+  }
+
+  function spark(hist) {
+    const h = (hist || []).slice(-30);
+    if (h.length < 2) return `<p class="note">Your trend line appears after two days of activity.</p>`;
+    const W = 300, H = 56, xs = h.map((_, i) => (i / (h.length - 1)) * W), ys = h.map((p) => H - 4 - (p[1] / 100) * (H - 8));
+    const pts = xs.map((x, i) => x.toFixed(1) + "," + ys[i].toFixed(1)).join(" ");
+    return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Readiness over the last ${h.length} days"><polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="2.2" vector-effect="non-scaling-stroke"/></svg><p class="note">${h.length} days. From ${h[0][1]} to ${h[h.length - 1][1]}.</p>`;
+  }
+
+  function renderReady() {
+    const s = S(), R = ready(), r = R.r;
+    const capped = r.final < r.raw - 0.05;
+    const mpd = s.mpd, dpw = s.dpw;
+    const plan = R.plan;
+    const weekMin = mpd * dpw;
+    const weeks = plan.minutes / weekMin;
+    const paceMin = (() => { let n = 0; for (let i = 0; i < 14; i++) n += s.act[Model.dayNum() - i] || 0; return n; })();
+    const roles = ROLES.map((x) => `<button class="segb ${s.role === x.id ? "on" : ""}" data-act="c-role" data-id="${x.id}">${esc(x.name)}</button>`).join("");
+    const cap = capped ? `<p class="capnote">Your skill score is <b>${r.raw.toFixed(0)}</b>, but it is held at <b>${r.final.toFixed(0)}</b> until you pass: ${r.capBy.map((g) => `<b>${esc(g.label)}</b>`).join(", ")}.</p>` : "";
+    let html = `<div class="seg wide">${roles}</div><p class="note">${esc(r.role.blurb)} Changing the role changes how much each area counts.</p>
+      <section class="rcard">
+        <div class="rtop"><div><div class="rbig">${r.final.toFixed(0)}<small>/100</small></div><div class="rlevel">${esc(r.level)}</div></div>
+          <div class="rside"><div class="rnote">Evidence: <b>${r.evidence.label}</b></div><div class="rnote">${esc(r.evidence.note)}</div></div></div>
+        <div class="rbar" role="img" aria-label="Readiness ${r.final.toFixed(0)} of 100"><i class="raw" style="width:${r.raw}%"></i><i class="fin" style="width:${r.final}%"></i>
+          ${[25, 50, 75].map((m) => `<b class="tick" style="left:${m}%"><em>${m}</em></b>`).join("")}</div>
+        <div class="rlegend"><span><i class="lg fin"></i>Counted</span>${capped ? `<span><i class="lg raw"></i>Skill score before gates</span>` : ""}<span>75 = job-ready, with every gate passed</span></div>
+        ${cap}
+        ${spark(s.hist)}
+      </section>`;
+
+    /* route to job-ready */
+    const pl = plan.list.slice(0, 8);
+    html += `<section class="rm"><h3>Your route to job-ready</h3>
+      <div class="pace"><span class="label">Study time</span><div class="seg">${[20, 45, 90, 150].map((m) => `<button class="segb ${mpd === m ? "on" : ""}" data-act="c-mpd" data-n="${m}">${m} min</button>`).join("")}</div>
+      <span class="label">Days a week</span><div class="seg">${[3, 5, 7].map((d) => `<button class="segb ${dpw === d ? "on" : ""}" data-act="c-dpw" data-n="${d}">${d}</button>`).join("")}</div></div>`;
+    if (r.final >= Model.TARGET) html += `<p class="prompt">You are at or above the job-ready line for this role. Keep reviewing, keep shipping, and use the Job match tab to check real listings.</p>`;
+    else if (plan.reached) html += `<p class="prompt">The fastest route needs about <b>${hrs(plan.minutes)}</b> of focused work (reviews included). At ${mpd} minutes a day, ${dpw} days a week, that is about <b>${weeks < 1.5 ? "1 week" : Math.round(weeks) + " weeks"}</b>. This is an estimate: real time is usually longer, and the order below changes as you progress.${paceMin ? ` You did ${plural(paceMin, "thing")} in the last 14 days.` : ""}</p>`;
+    else html += `<p class="prompt">Keep going. Even finishing everything the dojo can measure does not reach the line for this role, so combine it with real contests and the outside skills on the Job match tab.</p>`;
+    if (pl.length && r.final < Model.TARGET) html += `<button class="link" data-act="c-plan">${M.plan ? "Hide the route" : "Show the route in order"}</button>${M.plan ? `<ol class="route">${pl.map((a) => `<li>${esc(a.label)} <span class="rsub">${hrs(a.min)}</span></li>`).join("")}${plan.list.length > 8 ? `<li class="rsub">and ${plan.list.length - 8} more steps</li>` : ""}</ol>` : ""}`;
+    html += `</section>`;
+
+    /* next steps */
+    html += `<section class="rm"><h3>Do this next</h3><p class="note">Ranked by how much each one raises your score for the time it takes. The numbers come from recalculating your readiness as if you finished it.</p>
+      <ul class="nextl">${R.steps.map((a) => {
+        const g = Math.max(a.gain, a.rawGain);
+        return `<li><div class="nl-main"><b>${esc(a.label)}</b><div class="rsub">+${g.toFixed(1)} points${a.gain < 0.05 && a.rawGain > 0 ? " on the raw score (held back by a gate)" : ""} · about ${hrs(a.min)}${a.unlocks.length ? ` · <span class="unlock">unlocks ${esc(a.unlocks.join(", "))}</span>` : ""}</div></div>${stepAct(a)}</li>`;
+      }).join("") || "<li>Nothing left that raises the score. Review, and check real listings.</li>"}</ul></section>`;
+
+    /* gates */
+    html += `<section class="rm"><h3>Gates: what employers need to see</h3><p class="note">Skills alone cannot make you job-ready. Each gate is a piece of proof. Until you pass it, your score is held below its cap.</p>
+      <ul class="gates">${r.gates.map((g) => `<li class="${g.ok ? "ok" : "no"}"><span class="gmark" aria-hidden="true">${g.ok ? "✓" : "✗"}</span><div class="gbody"><b>${esc(g.label)}</b>
+        <div class="rsub">Need: ${esc(g.need)}</div><div class="rsub">You have: ${esc(g.have)}</div>${g.ok ? "" : `<div class="rsub">${esc(g.why)} Cap while missing: <b>${g.cap}</b>.</div>`}</div>
+        ${g.ok ? "" : `<button class="btn small" data-act="c-gate" data-id="${g.id}">Fix this</button>`}</li>`).join("")}</ul></section>`;
+
+    /* areas */
+    const gapMax = r.areas.reduce((m, a) => Math.max(m, a.weight * (1 - a.score)), 0);
+    html += `<section class="rm"><h3>Skill areas</h3><p class="note">Each area is scored from 0 to 100 percent from real evidence, then weighted for the role you picked. The star marks your biggest gap.</p>
+      <ul class="areas">${r.areas.map((a) => {
+        const star = a.weight * (1 - a.score) === gapMax && gapMax > 0.5;
+        return `<li><div class="ar-head"><b>${star ? "★ " : ""}${esc(a.name)}</b><span class="rsub">${pct(a.score)}% · counts ${a.weight}% · adds ${a.points.toFixed(1)} of ${a.weight}</span></div>${bar(a.score, a.score >= 0.75 ? "ok" : a.score >= 0.4 ? "mid" : "low")}
+          <div class="rsub">${esc(a.detail)}</div><details class="how"><summary>How this is measured</summary><p class="note">${esc(a.how)}</p></details><div class="frow">${areaGo(a.k)}</div></li>`;
+      }).join("")}</ul></section>`;
+
+    /* role comparison */
+    html += `<section class="rm"><h3>The same progress, three roles</h3><div class="roles3">${R.all.map((x) => `<div class="rc ${x.role.id === s.role ? "on" : ""}"><div class="rsub">${esc(x.role.name)}</div><div class="rcn">${x.final.toFixed(0)}</div>${bar(x.final / 100)}<div class="rsub">${esc(x.level)}</div></div>`).join("")}</div></section>`;
+
+    /* classes */
+    const cs = Model.classStats(s);
+    html += `<section class="rm"><h3>Vulnerability coverage</h3><p class="note">Lesson strength and Arena bugs found, per class. Tap one to open the playbook.</p>
+      <div class="hm">${cs.map((c) => { const m = c.mastery; const cl = m >= 0.8 ? "ok" : m >= 0.45 ? "mid" : m > 0 ? "low" : "none"; return `<button class="hc ${cl}" data-act="tab" data-v="playbook" title="${esc(c.name)}"><span class="hn">${esc(c.name)}</span><span class="rsub">${c.done}/${c.lessons}${c.bugs ? ` · arena ${c.hit}/${c.bugs}` : ""}${c.weak ? ` · missed ${c.weak}` : ""}</span></button>`; }).join("")}</div></section>`;
+
+    /* focus */
+    const focus = Model.focusList(s, 5);
+    html += `<section class="rm"><h3>Focus for the roles you want</h3>${focus.length ? `<p class="note">From the listings you saved on the Job match tab.</p><ul class="nextl">${focus.map((f) => `<li><div class="nl-main"><b>${esc(f.sk.label)}</b><div class="rsub">${pct(f.m)}% strength · asked for in ${plural(f.jobs, "listing")}</div></div>${f.next ? goBtn(f.next.t, f.next.id, f.next.review ? "Review" : "Train it") : ""}</li>`).join("")}</ul>` : `<p class="note">Paste a real job listing on the Job match tab and save it. The skills it asks for that you have not mastered show up here.</p><button class="btn small" data-act="c-go" data-t="jobs" data-id="">Open Job match</button>`}</section>`;
+
+    /* honesty */
+    html += `<details class="iv"><summary>How accurate is this score?</summary><ul class="best">
+      <li><b>What it counts.</b> Lessons weighted by strength (a lesson you revealed counts 35%, one that survived spaced review counts most), walkthroughs, Arena detection, write-up scores and Lab projects. A shipped project needs a public GitHub link, a finished checklist and a README that passes the checks.</li>
+      <li><b>What it cannot see.</b> Live coding under pressure, how you explain things out loud, real contest results and the quality of your own code. A high score here means you are prepared, not hired.</li>
+      <li><b>Why gates.</b> Without them, someone could read every lesson and look ready with no proof of work. The caps stop that.</li>
+      <li><b>How to use it.</b> Treat 75 as the point to start applying broadly. Use real listings on the Job match tab to check fit, and confirm with a contest or a public repo others can review.</li></ul></details>`;
+    return html;
+  }
+
+  /* ---------- Lab ---------- */
+  function labCard(L) {
+    const st = Model.labState(S(), L);
+    const status = st.shipped ? `<span class="tag st-solved">Shipped</span>` : st.ckN || st.okN ? `<span class="tag st-revealed">In progress</span>` : `<span class="tag">Not started</span>`;
+    return `<article class="pb lab ${st.shipped ? "got" : ""}"><header><h3>${esc(L.id)}. ${esc(L.title)}</h3>${status}</header>
+      <div class="meta"><span class="tag">${esc(L.level)}</span><span class="tag">${esc(L.hours)} hours</span>${L.defi ? `<span class="tag sec-tag">DeFi</span>` : ""}</div>
+      <p>${esc(L.target)}</p>
+      ${bar(st.score)}<p class="note">${st.ckN} of ${L.steps.length} steps · README ${st.okN} of ${st.keys.length} checks · ${st.url ? "repo linked" : "no repo link yet"}</p>
+      <div class="frow"><button class="btn small primary" data-act="c-lab-open" data-id="${L.id}">${st.ckN ? "Continue" : "Open project"}</button></div></article>`;
+  }
+  function labLive(L) {
+    const e = ensureLab(L.id), st = Model.labState(S(), L);
+    const rows = st.keys.map((k) => `<li class="${st.chk[k].ok ? "ok" : "bad"}"><span class="pill">${st.chk[k].ok ? "ok" : "todo"}</span>${esc(st.chk[k].msg)}</li>`).join("");
+    const urlRow = `<li class="${st.url ? "ok" : "bad"}"><span class="pill">${st.url ? "ok" : "todo"}</span>A public GitHub URL, like https://github.com/you/repo.</li>`;
+    const ckRow = `<li class="${st.ckR >= 0.8 ? "ok" : "bad"}"><span class="pill">${st.ckR >= 0.8 ? "ok" : "todo"}</span>Tick at least 80% of the steps (${st.ckN} of ${L.steps.length}).</li>`;
+    const banner = st.shipped ? `<div class="outcome clean"><b>Shipped.</b> This project counts toward your portfolio and the Ship gate.</div>` : `<div class="outcome shaky"><b>Not shipped yet.</b> It ships when every check below is ok.</div>`;
+    const md = Model.labReadme(L, e.f);
+    return `${banner}<ul class="results chk">${ckRow}${rows}${urlRow}</ul>
+      <label class="label">Your README</label><pre class="code ro readme">${esc(md)}</pre><div class="frow">${copyBtn("readme:" + L.id, "Copy README")}</div>`;
+  }
+  function renderLab() {
+    if (M.lab && labBy(M.lab)) return renderLabDetail(labBy(M.lab));
+    const shipped = LAB.filter((l) => Model.labState(S(), l).shipped).length;
+    return `<h2>Portfolio Lab</h2>
+      <p class="prompt">A job listing that asks for Foundry experience gives you a concrete portfolio task: take an authorized training target, write a reproduction, pin the commit, and document the command that runs it. Then explain what the test establishes and where its assumptions stop. For DeFi roles, add an accounting walkthrough that connects the test to a lending or vault rule. Each project below is that task, with working code you can run today.</p>
+      <div class="score"><div><div class="sbig">${shipped}<small>/${LAB.length}</small></div><div class="rsub">shipped</div></div><div class="rsub">Employers read two or three strong repos, not six weak ones. Ship at least ${Math.min(3, LAB.length)}. One shipped project already lifts your readiness cap.</div></div>
+      <div class="pbgrid">${LAB.map(labCard).join("")}</div>
+      <details class="iv"><summary>What makes a repo employers trust</summary><ul class="best">
+        <li><b>It runs.</b> One command, copied from the README, passes on a clean clone.</li>
+        <li><b>It is pinned.</b> A commit hash for your code, and a block number for fork tests.</li>
+        <li><b>It states its limits.</b> Say what the test proves and what it does not. That is the sign of someone who has actually tested things.</li>
+        <li><b>It names the rule.</b> For DeFi code, write the accounting rule as an inequality and show the test that protects it.</li>
+        <li><b>It is safe.</b> Training targets and public post-mortems only. No secrets or RPC keys in git.</li></ul></details>`;
+  }
+  function renderLabDetail(L) {
+    const s = S(), e = ensureLab(L.id), f = e.f;
+    const pre = L.prereq.map((id) => `<button class="mini ${s.status[id] || ""}" data-act="go" data-id="${id}" title="${esc(cBy(id).title)}">${id}</button>`).join("");
+    const ac = L.acct.map((id) => `<button class="mini ${Model.acctScore(s, id) >= 0.8 ? "solved" : ""}" data-act="c-go" data-t="acct" data-id="${id}" title="${esc(acctBy(id).title)}">${id}</button>`).join("");
+    const ar = L.arena.map((id) => `<button class="mini" data-act="c-go" data-t="arena" data-id="${id}">${id}</button>`).join("");
+    const files = L.files.map((x) => `<details class="iv"><summary><code>${esc(x.name)}</code></summary><div class="frow">${copyBtn("file:" + L.id + ":" + x.name, "Copy file")}</div><pre class="code ro">${hl(LABFILES[x.key])}</pre></details>`).join("");
+    const steps = L.steps.map((st, i) => `<li><button class="ckb ${e.ck[i] ? "on" : ""}" data-act="c-lab-ck" data-i="${i}" aria-pressed="${!!e.ck[i]}" aria-label="Step ${i + 1}: ${esc(st.t)}"><span class="ckm" aria-hidden="true">${e.ck[i] ? "✓" : ""}</span><span><b>${esc(st.t)}</b><span class="ckd">${inline(st.d)}</span></span></button></li>`).join("");
+    const field = (k, label, rows, ph, ex) => `<label class="label" for="lf-${k}">${label}</label>${ex ? `<button class="link" data-act="c-ex" data-key="${L.id}:${k}">${M.ex[L.id + ":" + k] ? "Hide example" : "Show an example"}</button>${M.ex[L.id + ":" + k] ? `<p class="exbox">${esc(ex)}</p>` : ""}` : ""}<textarea id="lf-${k}" class="fld" rows="${rows}" data-in="lab:${L.id}:${k}" placeholder="${esc(ph)}" spellcheck="false">${esc(f[k] || "")}</textarea>`;
+    return `<div class="frow"><button class="btn small" data-act="c-lab-back">All projects</button></div>
+      <h2>${esc(L.id)}. ${esc(L.title)}</h2>
+      <div class="meta"><span class="tag">${esc(L.level)}</span><span class="tag">${esc(L.hours)} hours</span>${L.defi ? `<span class="tag sec-tag">DeFi</span>` : ""}${L.flags.map((x) => `<span class="tag f-tag">${esc(x)}</span>`).join("")}</div>
+      <div class="concept"><span class="clabel">Target</span><p>${inline(L.target)}</p></div>
+      <div class="concept"><span class="clabel">Why it matters for hiring</span><p>${inline(L.why)}</p></div>
+      ${L.safety ? `<div class="real"><span class="rl">Safety</span>${inline(L.safety)}</div>` : ""}
+      <h3 class="h3">Before you start</h3>
+      <div class="pbl"><span class="rsub">Lessons:</span>${pre}</div>${ac ? `<div class="pbl"><span class="rsub">DeFi math:</span>${ac}</div>` : ""}${ar ? `<div class="pbl"><span class="rsub">Arena:</span>${ar}</div>` : ""}
+      <h3 class="h3">1. Setup</h3><ol class="steps">${LAB_SETUP.map((x) => `<li>${inline(x)}</li>`).join("")}</ol>
+      ${L.toml ? `<p class="note">Add this to foundry.toml:</p><pre class="code ro">${esc(L.toml)}</pre>` : ""}
+      <h3 class="h3">2. The code</h3><p class="note">Copy each file into the same path in your project. Read it before you run it.</p>${files}
+      <h3 class="h3">3. Run it</h3><pre class="code ro">${esc(L.command)}</pre><div class="frow">${copyBtn("cmd:" + L.id, "Copy command")}</div><p class="note">Expected: ${esc(L.expect)}</p>
+      <h3 class="h3">4. Work through the steps</h3><p class="note">Tick each step when you have done it. ${Model.labState(s, L).ckN} of ${L.steps.length} so far.</p><ul class="ckl">${steps}</ul>
+      <h3 class="h3">5. Write it up</h3><p class="prompt">This is what a reviewer reads. Write it in your own words. The checks below are strict on purpose.</p>
+      ${field("target", "Target and pinned version", 2, L.id === "L5" ? "Name of the incident or challenge, commit abc1234, block 20000000" : "Name of the project, commit abc1234 (from git rev-parse HEAD)")}
+      <label class="label" for="lf-command">The command that runs it</label><textarea id="lf-command" class="fld" rows="2" data-in="lab:${L.id}:command" spellcheck="false" placeholder="${esc(L.command)}">${esc(f.command || "")}</textarea><div class="frow"><button class="link" data-act="c-lab-cmd">Use the suggested command</button></div>
+      ${field("proves", "What the test establishes", 4, "Concrete and with numbers. At least 20 words.", L.proveEx)}
+      ${field("stops", "Where the assumptions stop", 4, "What the test assumes and what it does not cover. At least 20 words.", L.stopEx)}
+      ${L.defi ? field("rule", "The accounting rule it protects", 2, "An inequality, such as total owed <= pool balance", L.rule) : ""}
+      <label class="label" for="lf-url">Public repo link</label><input id="lf-url" class="fld one" type="url" inputmode="url" data-in="lab:${L.id}:url" placeholder="https://github.com/you/your-repo" value="${esc(f.url || "")}" spellcheck="false" autocomplete="off">
+      <div id="lab-live">${labLive(L)}</div>
+      <details class="iv"><summary>Stretch goals</summary>${list2(L.stretch)}</details>
+      <details class="iv"><summary>Interview questions this project prepares you for</summary>${list2(L.interview)}</details>`;
+  }
+  const list2 = (arr) => `<ul class="best">${arr.map((t) => `<li>${inline(t)}</li>`).join("")}</ul>`;
+
+  /* ---------- DeFi math ---------- */
+  function renderAcct() {
+    if (M.acct && acctBy(M.acct)) return renderAcctDetail(acctBy(M.acct));
+    const done = ACCT.filter((w) => Model.acctScore(S(), w.id) >= 0.8).length;
+    const topics = [...new Set(ACCT.map((w) => w.topic))];
+    return `<h2>DeFi math</h2>
+      <p class="prompt">DeFi teams test whether you can do the accounting by hand. Each walkthrough gives a rule, a worked example with real numbers, and questions where you calculate the answer yourself. Then it shows the Foundry test that protects the rule and how the bug appears in audits. Do these before the matching Lab project.</p>
+      <div class="score"><div><div class="sbig">${done}<small>/${ACCT.length}</small></div><div class="rsub">finished</div></div><div class="rsub">Round down unless a question says otherwise. Integer math is the point: in Solidity there are no decimals.</div></div>
+      ${topics.map((t) => `<h3 class="h3">${esc(t)}</h3><div class="pbgrid">${ACCT.filter((w) => w.topic === t).map((w) => {
+        const sc = Model.acctScore(S(), w.id), e = S().acct[w.id], n = e ? e.r.filter((x) => x === 1).length : 0;
+        return `<article class="pb ${sc >= 0.8 ? "got" : ""}"><header><h3>${esc(w.id)}. ${esc(w.title)}</h3><span class="pbc">${esc(w.level)}</span></header><p>${esc(w.rule)}</p>${bar(sc)}<p class="note">${n} of ${w.q.length} correct</p><div class="frow"><button class="btn small primary" data-act="c-ac-open" data-id="${w.id}">${e ? "Continue" : "Start"}</button></div></article>`;
+      }).join("")}</div>`).join("")}`;
+  }
+  function renderAcctDetail(w) {
+    const s = S(), e = ensureAcct(w.id);
+    const qs = w.q.map((q, i) => {
+      const key = w.id + ":" + i, r = e.r[i], n = e.n[i];
+      const msg = M.acctMsg[key], hint = M.acctHint[key];
+      let body;
+      if (r === 1) body = `<div class="outcome clean"><b>Correct: ${q.answer.toLocaleString()} ${esc(q.unit)}.</b> ${esc(q.explain)}</div>`;
+      else if (r === 2) body = `<div class="outcome shaky"><b>Answer: ${q.answer.toLocaleString()} ${esc(q.unit)}.</b> ${esc(q.explain)}</div>`;
+      else body = `<div class="acin"><input class="fld one num" inputmode="decimal" type="text" data-in="acct:${key}" id="ai-${key}" value="${esc(M.acctIn[key] || "")}" placeholder="Your answer (${esc(q.unit)})" autocomplete="off" aria-label="Answer to question ${i + 1}">
+          <button class="btn small primary" data-act="c-ac-check" data-i="${i}">Check</button><button class="btn small hint" data-act="c-ac-hint" data-i="${i}">Hint</button><button class="btn small reveal" data-act="c-ac-reveal" data-i="${i}" ${n >= 2 ? "" : "disabled"} title="${n >= 2 ? "" : "Unlocks after two wrong answers"}">Show answer</button></div>
+          ${hint ? `<div class="hints"><ul class="hints"><li><span class="hn">Hint</span>${inline(q.hint)}</li></ul></div>` : ""}${msg ? `<p class="note bad">${esc(msg)}</p>` : ""}`;
+      return `<li><p class="qask"><b>${i + 1}.</b> ${inline(q.ask)}</p>${body}</li>`;
+    }).join("");
+    const sc = Model.acctScore(s, w.id);
+    const rel = w.lessons.map((id) => `<button class="mini ${s.status[id] || ""}" data-act="go" data-id="${id}" title="${esc(cBy(id).title)}">${id}</button>`).join("");
+    const done = e.r.every((x) => x);
+    return `<div class="frow"><button class="btn small" data-act="c-ac-back">All walkthroughs</button></div>
+      <h2>${esc(w.id)}. ${esc(w.title)}</h2><div class="meta"><span class="tag">${esc(w.level)}</span><span class="tag sec-tag">${esc(w.topic)}</span></div>
+      <div class="concept"><span class="clabel">The rule</span><p>${inline(w.rule)}</p></div>
+      <div class="concept"><span class="clabel">Why auditors care</span><p>${inline(w.why)}</p></div>
+      <h3 class="h3">Setup</h3><table class="kt setup">${w.setup.map((r) => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join("")}</table>
+      <h3 class="h3">Worked through</h3><ol class="steps">${w.steps.map((x) => `<li>${inline(x)}</li>`).join("")}</ol>
+      <h3 class="h3">Your turn</h3><p class="note">Use a calculator if you like. Check, ask for a hint, and the answer unlocks after two wrong tries. ${Math.round(sc * 100)}% so far.</p><ol class="acq">${qs}</ol>
+      ${done ? `<div class="frow"><button class="btn small" data-act="c-ac-reset" data-id="${w.id}">Do it again</button></div>` : ""}
+      <h3 class="h3">Prove it in Foundry</h3><pre class="code ro">${hl(w.test)}</pre><div class="frow">${copyBtn("t:" + w.id, "Copy test")}</div>
+      <h3 class="h3">How this shows up in audits</h3>${list2(w.bugs)}
+      <h3 class="h3">Practice it elsewhere</h3><div class="pbl"><span class="rsub">Lessons:</span>${rel}</div>
+      <div class="pbl"><span class="rsub">Lab:</span><button class="mini" data-act="c-go" data-t="lab" data-id="${w.lab}">${w.lab}</button>${w.arena.length ? `<span class="rsub">Arena:</span>${w.arena.map((id) => `<button class="mini" data-act="c-go" data-t="arena" data-id="${id}">${id}</button>`).join("")}` : ""}<span class="rsub">Classes:</span>${w.classes.map((c) => `<button class="mini" data-act="tab" data-v="playbook">${esc(c)}</button>`).join("")}</div>`;
+  }
+
+  /* ---------- Reports ---------- */
+  function codeView(f) {
+    const d = DRILLS.find((x) => x.id === f.drill);
+    const a = Math.max(1, f.from - 2), b = Math.min(d.lines.length, f.to + 2);
+    let out = "";
+    for (let i = a; i <= b; i++) out += `<div class="ln ro ${i >= f.from && i <= f.to ? "focus" : ""}"><span class="no">${i}</span><span class="src">${hl(d.lines[i - 1])}</span></div>`;
+    return `<div class="lines drill">${out}</div>`;
+  }
+  function renderReports() {
+    if (M.fnd && fndBy(M.fnd)) return renderFindingDetail(fndBy(M.fnd));
+    const s = S();
+    const done = FINDINGS.filter((f) => Model.fndScore(s, f.id) >= 0.7).length;
+    return `<h2>Write-ups</h2>
+      <p class="prompt">Auditors are paid for reports, and engineers are judged on how clearly they explain a bug. Each scenario gives you a real piece of vulnerable code from the Arena. You write the finding the way a contest or audit report would: title, severity, impact, likelihood, root cause, proof of concept and fix. You are scored on the concrete ideas a reviewer looks for, then you see a model write-up to compare.</p>
+      <div class="score"><div><div class="sbig">${done}<small>/${FINDINGS.length}</small></div><div class="rsub">at 70 or better</div></div><div class="rsub">Two write-ups at 70 or better lifts the Write-ups gate on your readiness. The check reads for specific ideas, so also compare with the model afterwards.</div></div>
+      <details class="iv" ${done ? "" : "open"}><summary>The anatomy of a good finding</summary><ul class="best">
+        <li><b>Title:</b> what is wrong, where, and the consequence in one line. "Anyone can call setOwner() and take ownership" beats "Access control issue".</li>
+        <li><b>Severity:</b> impact times likelihood. High means funds are lost or locked and it is easy. Medium means real harm with conditions. Low means minor harm or very hard to trigger.</li>
+        <li><b>Impact:</b> who loses what, with a number if you can.</li>
+        <li><b>Likelihood:</b> who can do it, what it costs them, and what must be true first.</li>
+        <li><b>Root cause:</b> the exact function and line, and why the code is wrong.</li>
+        <li><b>Proof of concept:</b> numbered steps someone can follow, or a test that fails.</li>
+        <li><b>Recommendation:</b> a concrete change, not "be careful".</li></ul></details>
+      <div class="pbgrid">${FINDINGS.map((f) => {
+        const e = s.fnd[f.id], d = DRILLS.find((x) => x.id === f.drill);
+        return `<article class="pb ${e && e.best >= 70 ? "got" : ""}"><header><h3>${esc(f.id)}. ${esc(d.title)}</h3><span class="pbc">${esc(f.level)}</span></header><p>${esc(f.brief)}</p><p class="note">${e && e.runs ? `Best ${e.best} · ${plural(e.runs, "attempt")}` : e && Object.keys(e.draft || {}).length ? "Draft saved" : "Not tried yet."}</p><div class="frow"><button class="btn small primary" data-act="c-fd-open" data-id="${f.id}">${e && e.runs ? "Open" : "Start"}</button></div></article>`;
+      }).join("")}</div>`;
+  }
+  function renderFindingDetail(f) {
+    const e = ensureFnd(f.id), d = e.draft || {}, res = M.fres[f.id];
+    const wc = (k) => Model.words(d[k]);
+    const area = (k, label, rows, ph) => `<label class="label" for="fd-${k}">${label} <span class="wc" id="wc-${k}">${wc(k)} words</span></label><textarea id="fd-${k}" class="fld" rows="${rows}" data-in="fnd:${f.id}:${k}" placeholder="${esc(ph)}" spellcheck="true">${esc(d[k] || "")}</textarea>`;
+    const sevBtn = (v, n) => `<button class="segb ${d.sev === v ? "on" : ""}" data-act="c-fd-sev" data-v="${v}">${n}</button>`;
+    let result = "";
+    if (res) {
+      result = `<div class="score"><div><div class="sbig">${res.score}<small>/100</small></div><div class="rsub">${res.pass ? "Strong" : "Needs work"}</div></div><div class="rsub">${res.pass ? "This counts toward your Write-ups gate." : "Aim for 70 or more. Fix the notes below and submit again."} Best so far: ${e.best}.</div></div>
+        <ul class="gl">${res.items.map((x) => `<li><div class="gl-h"><b>${esc(x.label)}</b><span class="rsub">${x.pts} of ${x.max}</span></div>${bar(x.pts / x.max, x.pts / x.max >= 0.8 ? "ok" : x.pts / x.max >= 0.4 ? "mid" : "low")}${x.notes.map((n) => `<div class="rsub">${esc(n)}</div>`).join("")}</li>`).join("")}</ul>
+        <h3 class="h3">A strong write-up, to compare</h3>${modelBlock(f)}`;
+    }
+    return `<div class="frow"><button class="btn small" data-act="c-fd-back">All write-ups</button></div>
+      <h2>${esc(f.id)}. ${esc(DRILLS.find((x) => x.id === f.drill).title)}</h2><div class="meta"><span class="tag">${esc(f.level)}</span></div>
+      <p class="prompt">${esc(f.brief)}</p>${codeView(f)}<p class="note">The highlighted lines are the code in question.</p>
+      <div class="seg-row"><span class="label">Severity</span><div class="seg" role="group" aria-label="Severity">${sevBtn("H", "High")}${sevBtn("M", "Medium")}${sevBtn("L", "Low")}</div></div>
+      <label class="label" for="fd-title">Title <span class="wc" id="wc-title">${wc("title")} words</span></label><input id="fd-title" class="fld one" data-in="fnd:${f.id}:title" value="${esc(d.title || "")}" placeholder="What is wrong, where, and the consequence" autocomplete="off">
+      ${area("impact", "Impact", 3, "Who loses what? Use numbers if you can.")}
+      ${area("likely", "Likelihood", 2, "Who can do it, what does it cost, what must be true?")}
+      ${area("root", "Root cause", 3, "Which function and line, and why is the code wrong?")}
+      ${area("poc", "Proof of concept", 5, "1. First step\n2. Second step\n3. Result")}
+      ${area("fix", "Recommendation", 3, "The concrete change you would make.")}
+      <div class="actions"><button class="btn primary" data-act="c-fd-submit">Check my write-up</button><button class="btn" data-act="c-fd-copy">${M.copied === "fd:" + f.id ? "Copied" : "Copy as markdown"}</button><button class="btn" data-act="c-fd-clear">Clear</button></div>
+      ${M.savedMsg ? `<p class="note bad">${esc(M.savedMsg)}</p>` : ""}${result}`;
+  }
+  function modelBlock(f) {
+    const m = f.model, sevName = { H: "High", M: "Medium", L: "Low" }[f.sev];
+    return `<div class="modelf"><p><b>${esc(m.title)}</b></p><p><span class="sev sev-${f.sev}">${sevName}</span></p>
+      <p><b>Impact.</b> ${esc(m.impact)}</p><p><b>Likelihood.</b> ${esc(m.likely)}</p><p><b>Root cause.</b> ${esc(m.root)}</p>
+      <p><b>Proof of concept.</b></p><pre class="code ro">${esc(m.poc)}</pre><p><b>Recommendation.</b> ${esc(m.fix)}</p></div>`;
+  }
+
+  /* ---------- Job match ---------- */
+  function jobAnalysis(text) {
+    const s = S();
+    const fit = Model.jobFit(s, text);
+    if (!fit.total) return `<p class="note">No known skills found yet. Paste the full requirements and responsibilities sections.</p>`;
+    const rows = fit.trained.map((x) => `<li><div class="jr-h"><b>${esc(x.sk.label)}</b><span class="tag ${x.p.tier === "required" ? "sec-tag" : ""}">${x.p.tier === "required" ? "Required" : "Nice to have"}</span><span class="rsub">asked ${plural(x.p.count, "time")}</span></div>
+      ${bar(x.m, x.m >= 0.75 ? "ok" : x.m >= 0.4 ? "mid" : "low")}<div class="jr-f"><span class="rsub">${pct(x.m)}% strength</span>${x.next ? goBtn(x.next.t, x.next.id, x.next.review ? "Review" : "Train it") : ""}</div></li>`).join("");
+    const outs = fit.outside.map((x) => `<li><div class="jr-h"><b>${esc(x.sk.label)}</b><span class="tag ${x.p.tier === "required" ? "sec-tag" : ""}">${x.p.tier === "required" ? "Required" : "Nice to have"}</span></div><div class="rsub">${esc(x.sk.out)}</div></li>`).join("");
+    const reqMiss = fit.trained.filter((x) => x.p.tier === "required" && x.m < 0.5).length;
+    return `<div class="score"><div><div class="sbig">${fit.fit === null ? "-" : pct(fit.fit)}<small>%</small></div><div class="rsub">fit</div></div>
+      <div class="rsub">How well you cover what this listing asks for and the dojo can train, weighted so required skills count double. ${plural(fit.trained.length, "skill")} recognized in the dojo, ${plural(fit.outside.length, "skill")} outside it. ${reqMiss ? `<b>${plural(reqMiss, "required skill")}</b> below 50%.` : ""}</div></div>
+      <h3 class="h3">Skills the dojo trains, biggest gaps first</h3><ul class="jobl">${rows || "<li class='rsub'>None found.</li>"}</ul>
+      ${outs ? `<h3 class="h3">Asked for, but outside the dojo</h3><ul class="jobl">${outs}</ul>` : ""}
+      <p class="note">Always check the employer's original listing before you apply. Openings and requirements change.</p>`;
+  }
+  function renderJobs() {
+    const s = S();
+    const sel = s.jobs.find((j) => j.id === M.job);
+    const text = M.jobText !== "" ? M.jobText : sel ? sel.text : "";
+    const saved = s.jobs.map((j) => { const ft = Model.jobFit(s, j.text); return `<li class="${j.id === M.job ? "on" : ""}"><div class="nl-main"><b>${esc(j.name)}</b><div class="rsub">${ft.fit === null ? "no skills found" : pct(ft.fit) + "% fit"} · ${plural(ft.trained.length + ft.outside.length, "skill")} found</div></div><button class="btn small" data-act="c-job-open" data-id="${j.id}">Open</button><button class="btn small" data-act="c-job-del" data-id="${j.id}" aria-label="Delete ${esc(j.name)}">Delete</button></li>`; }).join("");
+    return `<h2>Job match</h2>
+      <p class="prompt">Paste a real job listing. The dojo finds the skills it asks for, shows which ones you have and which you do not, and points to the exact lesson, lab or drill that trains each gap. Listings you save feed the Focus list on your Readiness page, so the whole dojo bends toward the jobs you want. Use the Auditor and Engineer listings below to see how it works.</p>
+      <div class="frow">${JOB_SAMPLES.map((x) => `<button class="btn small" data-act="c-job-sample" data-id="${x.id}">${esc(x.name.replace("Sample: ", ""))}</button>`).join("")}</div>
+      <label class="label" for="job-name">Name (company and role)</label><input id="job-name" class="fld one" data-in="job:name" value="${esc(M.jobName)}" placeholder="Example: Acme Labs, Solidity engineer" autocomplete="off">
+      <label class="label" for="job-text">Listing text</label><textarea id="job-text" class="fld" rows="8" data-in="job:text" placeholder="Paste the full listing here" spellcheck="false">${esc(text)}</textarea>
+      <div class="actions"><button class="btn primary" data-act="c-job-analyze">Analyze</button><button class="btn" data-act="c-job-save" ${s.jobs.length >= 6 ? "disabled" : ""}>Save to track</button><button class="btn" data-act="c-job-clear">Clear</button></div>
+      ${M.savedMsg ? `<p class="note ${/limit|name|paste/i.test(M.savedMsg) ? "bad" : ""}">${esc(M.savedMsg)}</p>` : ""}
+      ${s.jobs.length ? `<h3 class="h3">Saved listings (${s.jobs.length} of 6)</h3><ul class="nextl savedj">${saved}</ul>` : ""}
+      <div id="job-out">${text.trim() ? jobAnalysis(text) : ""}</div>`;
+  }
+
+  /* ---------- main render ---------- */
+  function render(el) {
+    const s = S();
+    const tabs = SUBS.map((x) => `<button class="subtab ${s.csub === x[0] ? "on" : ""}" data-act="c-sub" data-v="${x[0]}" role="tab" aria-selected="${s.csub === x[0]}">${x[1]}</button>`).join("");
+    let body = "";
+    if (s.csub === "lab") body = renderLab();
+    else if (s.csub === "acct") body = renderAcct();
+    else if (s.csub === "reports") body = renderReports();
+    else if (s.csub === "jobs") body = renderJobs();
+    else body = renderReady();
+    el.innerHTML = `<div class="subtabs" role="tablist">${tabs}</div><div class="csub">${s.csub === "ready" ? `<h2>Job readiness</h2>` : ""}${body}</div>`;
+  }
+
+  /* ---------- actions ---------- */
+  function act(a, el) {
+    const s = S();
+    M.savedMsg = a === "c-job-save" || a === "c-job-analyze" || a === "c-fd-submit" ? "" : M.savedMsg;
+    if (a === "c-sub") { s.csub = el.dataset.v; M.savedMsg = ""; window.scrollTo({ top: 0 }); }
+    else if (a === "c-role") { s.role = el.dataset.id; }
+    else if (a === "c-mpd") { s.mpd = +el.dataset.n; }
+    else if (a === "c-dpw") { s.dpw = +el.dataset.n; }
+    else if (a === "c-plan") { M.plan = !M.plan; }
+    else if (a === "c-gate") { const g = ready().r.gates.find((x) => x.id === el.dataset.id); if (g) { gateGo(g); window.scrollTo({ top: 0 }); } }
+    else if (a === "c-go") { const t = el.dataset.t, id = el.dataset.id; if (t === "tab") { s.view = id === "lab" || id === "reports" ? "career" : id; if (id === "lab" || id === "reports") { s.csub = id; M[id === "lab" ? "lab" : "fnd"] = null; } } else go(t, id); window.scrollTo({ top: 0 }); }
+    else if (a === "c-copy") {
+      const key = el.dataset.key; let text = "";
+      if (key.startsWith("readme:")) { const L = labBy(key.slice(7)); text = Model.labReadme(L, ensureLab(L.id).f); }
+      else if (key.startsWith("file:")) { const [, id, name] = key.split(":"); const L = labBy(id); text = LABFILES[L.files.find((x) => x.name === name).key]; }
+      else if (key.startsWith("cmd:")) text = labBy(key.slice(4)).command;
+      else if (key.startsWith("t:")) text = acctBy(key.slice(2)).test;
+      copyText(text, key); return "noRender";
+    }
+    /* lab */
+    else if (a === "c-lab-open") { M.lab = el.dataset.id; ensureLab(M.lab); window.scrollTo({ top: 0 }); }
+    else if (a === "c-lab-back") { M.lab = null; window.scrollTo({ top: 0 }); }
+    else if (a === "c-lab-ck") { const e = ensureLab(M.lab), i = +el.dataset.i; e.ck[i] = !e.ck[i]; api.touch(); }
+    else if (a === "c-lab-cmd") { const L = labBy(M.lab); ensureLab(M.lab).f.command = L.command; }
+    else if (a === "c-ex") { M.ex[el.dataset.key] = !M.ex[el.dataset.key]; }
+    /* acct */
+    else if (a === "c-ac-open") { M.acct = el.dataset.id; ensureAcct(M.acct); window.scrollTo({ top: 0 }); }
+    else if (a === "c-ac-back") { M.acct = null; window.scrollTo({ top: 0 }); }
+    else if (a === "c-ac-hint") { M.acctHint[M.acct + ":" + el.dataset.i] = true; }
+    else if (a === "c-ac-check") {
+      const w = acctBy(M.acct), i = +el.dataset.i, e = ensureAcct(w.id), key = w.id + ":" + i;
+      const inp = document.getElementById("ai-" + key); if (inp) M.acctIn[key] = inp.value;
+      const v = M.acctIn[key];
+      if (Model.parseNum(v) === null) { M.acctMsg[key] = "Type a number."; }
+      else if (Model.acctCorrect(w.q[i], v)) { e.r[i] = 1; delete M.acctMsg[key]; api.touch(); }
+      else { e.n[i]++; M.acctMsg[key] = e.n[i] >= 2 ? "Not quite. You can ask for the hint, or show the answer." : "Not quite. Check the formula and the rounding, then try again."; }
+    }
+    else if (a === "c-ac-reveal") { const w = acctBy(M.acct), i = +el.dataset.i, e = ensureAcct(w.id); if (e.n[i] >= 2 && !e.r[i]) { e.r[i] = 2; api.touch(); } }
+    else if (a === "c-ac-reset") { const w = acctBy(el.dataset.id), e = ensureAcct(w.id); e.r = w.q.map(() => 0); e.n = w.q.map(() => 0); w.q.forEach((_, i) => { delete M.acctIn[w.id + ":" + i]; delete M.acctMsg[w.id + ":" + i]; delete M.acctHint[w.id + ":" + i]; }); }
+    /* findings */
+    else if (a === "c-fd-open") { M.fnd = el.dataset.id; ensureFnd(M.fnd); window.scrollTo({ top: 0 }); }
+    else if (a === "c-fd-back") { M.fnd = null; window.scrollTo({ top: 0 }); }
+    else if (a === "c-fd-sev") { ensureFnd(M.fnd).draft.sev = el.dataset.v; }
+    else if (a === "c-fd-clear") { const e = ensureFnd(M.fnd); e.draft = {}; delete M.fres[M.fnd]; }
+    else if (a === "c-fd-copy") { const f = fndBy(M.fnd); copyText(Model.findingMarkdown(f, ensureFnd(f.id).draft), "fd:" + f.id); return "noRender"; }
+    else if (a === "c-fd-submit") {
+      const f = fndBy(M.fnd), e = ensureFnd(f.id);
+      const d = e.draft || {};
+      if (!d.sev || Model.words(d.root) + Model.words(d.impact) + Model.words(d.poc) < 8) { M.savedMsg = "Write something in each section and choose a severity first."; return; }
+      const res = Model.gradeFinding(f, d);
+      M.fres[f.id] = res; e.runs++; e.best = Math.max(e.best, res.score); e.last = res.score;
+      api.touch(); window.scrollTo({ top: document.getElementById("career") ? document.getElementById("career").offsetTop + 700 : 0 });
+    }
+    /* jobs */
+    else if (a === "c-job-sample") { const x = JOB_SAMPLES.find((j) => j.id === el.dataset.id); M.jobText = x.text; M.jobName = x.name; M.job = null; }
+    else if (a === "c-job-analyze") { const t = document.getElementById("job-text"); if (t) M.jobText = t.value; if (!M.jobText.trim()) M.savedMsg = "Paste a listing first."; }
+    else if (a === "c-job-clear") { M.jobText = ""; M.jobName = ""; M.job = null; const t = document.getElementById("job-text"); if (t) t.value = ""; }
+    else if (a === "c-job-save") {
+      const t = document.getElementById("job-text"), n = document.getElementById("job-name");
+      if (t) M.jobText = t.value; if (n) M.jobName = n.value;
+      if (!M.jobText.trim()) { M.savedMsg = "Paste a listing first."; return; }
+      if (!M.jobName.trim()) { M.savedMsg = "Give it a name so you can find it later."; return; }
+      if (s.jobs.length >= 6) { M.savedMsg = "You have reached the limit of 6 saved listings. Delete one first."; return; }
+      const j = { id: "j" + Date.now().toString(36), name: M.jobName.trim().slice(0, 60), text: M.jobText.slice(0, 6000) };
+      s.jobs.push(j); M.job = j.id; M.jobText = ""; M.jobName = j.name; M.savedMsg = "Saved. Its gaps now appear in your Focus list.";
+    }
+    else if (a === "c-job-open") { const j = s.jobs.find((x) => x.id === el.dataset.id); if (j) { M.job = j.id; M.jobText = ""; M.jobName = j.name; window.scrollTo({ top: 0 }); } }
+    else if (a === "c-job-del") { s.jobs = s.jobs.filter((x) => x.id !== el.dataset.id); if (M.job === el.dataset.id) { M.job = null; M.jobText = ""; M.jobName = ""; } }
+  }
+
+  /* typing: store without re-rendering so focus is kept */
+  function input(el) {
+    const spec = el.dataset.in; if (!spec) return false;
+    const s = S(), p = spec.split(":");
+    if (p[0] === "lab") {
+      const e = ensureLab(p[1]); e.f[p[2]] = el.value.slice(0, p[2] === "proves" || p[2] === "stops" ? 1200 : 300);
+      const live = document.getElementById("lab-live"); if (live) live.innerHTML = labLive(labBy(p[1]));
+    } else if (p[0] === "fnd") {
+      const e = ensureFnd(p[1]); e.draft[p[2]] = el.value.slice(0, 1800);
+      const wc = document.getElementById("wc-" + p[2]); if (wc) wc.textContent = Model.words(el.value) + " words";
+    } else if (p[0] === "acct") { M.acctIn[p[1] + ":" + p[2]] = el.value; }
+    else if (p[0] === "job") { if (p[1] === "text") M.jobText = el.value.slice(0, 6000); else M.jobName = el.value.slice(0, 60); if (M.jobText === "" && M.job) M.jobText = el.value; }
+    api.saveSoon();
+    return true;
+  }
+
+  /* ---------- pieces used by app.js ---------- */
+  function todayCard() {
+    const s = S(), r = Model.readiness(s, s.role);
+    const ns = r.final < Model.TARGET ? Model.nextSteps(s, s.role, 1).steps[0] : null;
+    return `<div class="tcard rdy"><div class="th">Job readiness · ${esc(r.role.name)}</div>
+      <div class="rtop mini"><div><div class="rbig sm">${r.final.toFixed(0)}<small>/100</small></div><div class="rlevel">${esc(r.level)}</div></div></div>
+      <div class="rbar slim"><i class="raw" style="width:${r.raw}%"></i><i class="fin" style="width:${r.final}%"></i></div>
+      ${r.capBy.length ? `<p class="rsub">Held back by: ${r.capBy.map((g) => esc(g.label)).join(", ")}</p>` : ""}
+      ${ns ? `<p class="rsub">Best next move: <b>${esc(ns.label)}</b> (+${Math.max(ns.gain, ns.rawGain).toFixed(1)})</p>` : ""}
+      <div class="frow"><button class="btn small primary" data-act="c-go" data-t="ready" data-id="">See the full picture</button></div></div>`;
+  }
+  function recordHistory() {
+    const s = S(), d = Model.dayNum(), sc = Math.round(Model.readiness(s, s.role).final);
+    const last = s.hist[s.hist.length - 1];
+    if (!last || last[0] !== d) { s.hist.push([d, sc]); if (s.hist.length > 120) s.hist = s.hist.slice(-120); }
+    else if (last[1] !== sc) last[1] = sc;
+  }
+  function roadmapHtml() {
+    const s = S();
+    const shipped = LAB.filter((l) => Model.labState(s, l).shipped).length, ad = ACCT.filter((w) => Model.acctScore(s, w.id) >= 0.8).length, fd = FINDINGS.filter((f) => Model.fndScore(s, f.id) >= 0.7).length;
+    return `<section class="rm"><h3>Career hub</h3><p class="note">The proof side of the roadmap: shipped projects, DeFi accounting, write-ups, and a readiness score for the roles you want.</p>
+      <ul class="rm-list"><li><div class="sk">Portfolio Lab: ${shipped} of ${LAB.length} shipped</div><div class="pbl">${LAB.map((l) => `<button class="mini ${Model.labState(s, l).shipped ? "solved" : ""}" data-act="c-go" data-t="lab" data-id="${l.id}" title="${esc(l.title)}">${l.id}</button>`).join("")}</div></li>
+      <li><div class="sk">DeFi math: ${ad} of ${ACCT.length} finished</div><div class="pbl">${ACCT.map((w) => `<button class="mini ${Model.acctScore(s, w.id) >= 0.8 ? "solved" : ""}" data-act="c-go" data-t="acct" data-id="${w.id}" title="${esc(w.title)}">${w.id}</button>`).join("")}</div></li>
+      <li><div class="sk">Write-ups: ${fd} of ${FINDINGS.length} at 70 or better</div><div class="pbl">${FINDINGS.map((f) => `<button class="mini ${Model.fndScore(s, f.id) >= 0.7 ? "solved" : ""}" data-act="c-go" data-t="find" data-id="${f.id}">${f.id}</button>`).join("")}</div></li></ul>
+      <div class="frow"><button class="btn small primary" data-act="c-go" data-t="ready" data-id="">Open job readiness</button></div></section>`;
+  }
+  function classLinks(name) {
+    const out = [];
+    LAB.forEach((l) => { if ((LABCLS[l.id] || []).includes(name)) out.push(`<button class="mini lk" data-act="c-go" data-t="lab" data-id="${l.id}" title="${esc(l.title)}">Lab ${l.id}</button>`); });
+    ACCT.forEach((w) => { if (w.classes.includes(name)) out.push(`<button class="mini lk" data-act="c-go" data-t="acct" data-id="${w.id}" title="${esc(w.title)}">Math ${w.id}</button>`); });
+    FINDINGS.forEach((f) => { const d = DRILLS.find((x) => x.id === f.drill), b = d.bugs.find((x) => x.n === f.bug); if (b && b.cls === name) out.push(`<button class="mini lk" data-act="c-go" data-t="find" data-id="${f.id}" title="Write this one up">Report ${f.id}</button>`); });
+    return out.length ? `<div class="pbl"><span class="rsub">Go deeper:</span>${out.join("")}</div>` : "";
+  }
+  function writeupBtn(drillId, bugN) {
+    const f = FINDINGS.find((x) => x.drill === drillId && x.bug === bugN);
+    return f ? `<button class="btn small" data-act="c-go" data-t="find" data-id="${f.id}">Write this up (${f.id})</button>` : "";
+  }
+
+  return { render, act, input, todayCard, recordHistory, roadmapHtml, classLinks, writeupBtn, go, M };
+}
