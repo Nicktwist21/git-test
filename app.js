@@ -9,11 +9,11 @@
   const DAILY_GOAL = 3;
 
   const today = () => { const d = new Date(); return Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000); };
-  const fresh = () => ({ v: 4, status: {}, hints: {}, drafts: {}, cid: "1.1", view: "today", sr: {}, act: {}, notes: {}, cal: [], arena: {}, ad: null, weak: {},
+  const fresh = () => ({ v: 4, status: {}, hints: {}, drafts: {}, sbx: "", cid: "1.1", view: "today", sr: {}, act: {}, notes: {}, cal: [], arena: {}, ad: null, weak: {},
     lab: {}, acct: {}, fnd: {}, jobs: [], role: "engineer", csub: "ready", mpd: 45, dpw: 5, hist: [], bk: 0, t: 0, rs: 0 });
   let S = fresh();
   const mem = { sel: {}, wrong: {}, res: {}, conf: {}, rdraft: {}, confirm: false, msg: null, backup: false, note: "", copied: "", stored: true,
-    review: null, pm: null, al: null, acls: "", asev: "H", flash: "", queued: 0 };
+    review: null, fr: {}, sbx: false, sbxr: null, sbxRuns: 256, frTok: 0, pm: null, al: null, acls: "", asev: "H", flash: "", queued: 0 };
 
   /* ---------- storage: clean everything that comes from storage or a backup code ---------- */
   const int = (x, lo, hi) => { x = Math.floor(+x); return Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : null; };
@@ -48,6 +48,7 @@
     if (raw.status && typeof raw.status === "object") for (const id in raw.status) if (byId[id] && (raw.status[id] === "solved" || raw.status[id] === "revealed")) o.status[id] = raw.status[id];
     if (raw.hints && typeof raw.hints === "object") for (const id in raw.hints) if (byId[id] && Number.isFinite(+raw.hints[id])) o.hints[id] = Math.max(0, Math.min(byId[id].hints.length, Math.floor(+raw.hints[id])));
     if (raw.drafts && typeof raw.drafts === "object") for (const id in raw.drafts) if (byId[id] && typeof raw.drafts[id] === "string" && raw.drafts[id].length < 60000) o.drafts[id] = raw.drafts[id];
+    if (typeof raw.sbx === "string" && raw.sbx.length < 60000) o.sbx = raw.sbx;
     if (byId[raw.cid]) o.cid = raw.cid;
     if (VIEWS.includes(raw.view)) o.view = raw.view;
     if (raw.sr && typeof raw.sr === "object") for (const id in raw.sr) {
@@ -197,10 +198,13 @@
   }
   const save = saveNow;
   const saveSoon = () => { clearTimeout(timer); timer = setTimeout(saveNow, 400); };
+  const edFull = (c, ed) => (c.foundry ? FL.fullFile(c, ed.value) : ed.value);
   function flush() {
     const ed = document.getElementById("editor");
     const c = curQ();
-    if (ed && S.view === "train" && c && c.type === "code" && !(mem.review && mem.review.active) && ed.value !== c.starter) S.drafts[c.id] = ed.value;
+    if (ed && S.view === "train" && !mem.sbx && c && c.type === "code" && !(mem.review && mem.review.active) && edFull(c, ed) !== c.starter) S.drafts[c.id] = edFull(c, ed);
+    const sb = document.getElementById("sbx-ed");
+    if (sb && mem.sbx) S.sbx = sb.value.slice(0, 59000);
     const nt = document.getElementById("note");
     if (nt && c && nt.value.trim()) S.notes[c.id] = nt.value.slice(0, 600);
     saveNow();
@@ -221,7 +225,7 @@
       const inc = clean(JSON.parse(e.newValue));
       if (inc.t <= S.t && inc.rs <= S.rs) return;
       const ed = document.getElementById("editor"), c = curQ();
-      const keep = ed && c && !reviewing() && ed.value !== c.starter ? ed.value : null;
+      const keep = ed && c && !mem.sbx && !reviewing() && edFull(c, ed) !== c.starter ? edFull(c, ed) : null;
       inc.view = S.view; inc.cid = S.cid; inc.csub = S.csub;
       S = inc; lastBody = body();
       if (keep !== null) S.drafts[c.id] = keep;
@@ -242,6 +246,7 @@
     }
     for (const id in inc.hints) S.hints[id] = Math.max(S.hints[id] || 0, inc.hints[id]);
     for (const id in inc.drafts) if (S.drafts[id] == null) S.drafts[id] = inc.drafts[id];
+    if (!S.sbx && inc.sbx) S.sbx = inc.sbx;
     for (const id in inc.sr) { if (!S.sr[id]) { S.sr[id] = inc.sr[id]; n++; } else if (inc.sr[id].box > S.sr[id].box) { S.sr[id] = inc.sr[id]; } }
     for (const d in inc.act) S.act[d] = Math.max(S.act[d] || 0, inc.act[d]);
     for (const id in inc.notes) if (!S.notes[id]) { S.notes[id] = inc.notes[id]; n++; }
@@ -284,6 +289,7 @@
   const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const inline = (s) => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>");
   const KW = /(\/\/[^\n]*)|("(?:[^"\\\n]|\\.)*")|\b(pragma|solidity|contract|interface|library|abstract|function|returns|return|external|public|internal|private|view|pure|payable|memory|calldata|storage|mapping|struct|event|emit|error|revert|require|if|else|for|while|modifier|constructor|receive|fallback|immutable|constant|unchecked|import|is|new|delete|assembly|override|virtual|indexed|try|catch)\b|\b(uint256|uint128|uint112|uint96|uint80|uint64|uint8|int256|address|bool|bytes32|bytes4|bytes|string|uint)\b|\b(\d[\d_]*(?:e\d+)?)\b/g;
+  FL.init({ esc, hl: (code) => hl(code) });
   const hl = (code) => esc(code).replace(KW, (m, c, s, k, t, n) =>
     c ? `<span class="t-c">${m}</span>` : s ? `<span class="t-s">${m}</span>` :
     k ? `<span class="t-k">${m}</span>` : t ? `<span class="t-t">${m}</span>` : `<span class="t-n">${m}</span>`);
@@ -358,7 +364,7 @@
     const R = reviewing() && !mem.review.done && mem.review.cur === c.id ? mem.review : null;
     return R ? { R, st: R.result, hu: R.hints, key: "r:" + c.id } : { R: null, st: S.status[c.id], hu: S.hints[c.id] || 0, key: c.id };
   }
-  function resetKeys(id) { const k = "r:" + id; delete mem.sel[k]; delete mem.wrong[k]; delete mem.res[k]; delete mem.conf[k]; delete mem.rdraft[id]; }
+  function resetKeys(id) { const k = "r:" + id; delete mem.sel[k]; delete mem.wrong[k]; delete mem.res[k]; delete mem.conf[k]; delete mem.rdraft[id]; delete mem.fr[k]; }
   function startReview(ids) {
     ids = ids.filter((id) => byId[id]);
     if (!ids.length) return;
@@ -451,9 +457,14 @@
 
     if (c.type === "code") {
       const draft = R ? (mem.rdraft[c.id] != null ? mem.rdraft[c.id] : c.starter) : (S.drafts[c.id] != null ? S.drafts[c.id] : c.starter);
-      html += `<label class="label" for="editor">Your solution</label>
+      if (c.foundry) {
+        html += FL.editorBlock(c, FL.userPart(c, draft)) +
+          `<p class="note">${FL.can() ? "Tap Run tests. It compiles and runs your tests on this device with the same cheatcodes as Foundry. The first run downloads the compiler once (about 6 MB)." : "The test runner is not available here, so checks look for the required test structure. Run it in Foundry to see it pass."}</p>`;
+      } else {
+        html += `<label class="label" for="editor">Your solution</label>
         <textarea id="editor" spellcheck="false" autocomplete="off" autocapitalize="off" rows="${Math.min(30, Math.max(12, draft.split("\n").length + 2))}">${esc(draft)}</textarea>
-        <p class="note">${c.foundry ? "Checks look for the required test structure. Nothing runs here, so paste it into a Foundry project and run <code>forge test</code> to see it pass." : "Checks look for the required structure in your source. Nothing is compiled, so test in Remix or Foundry too."}</p>`;
+        <p class="note">Checks look for the required structure in your source. Nothing is compiled, so test in Remix or Foundry too.</p>`;
+      }
     } else if (c.type === "mcq") {
       if (c.code) html += `<div class="label">Code</div><pre class="code ro">${hl(c.code)}</pre>`;
       const sel = mem.sel[key], wrong = mem.wrong[key] || [], reveal = st != null;
@@ -479,7 +490,7 @@
     const canReveal = hu >= REVEAL_AFTER;
     const hintLeft = c.hints.length - hu;
     html += `<div class="actions">`;
-    if (c.type === "code") html += `<button class="btn primary" data-act="run">Run checks</button><button class="btn" data-act="reset">Reset code</button>`;
+    if (c.type === "code") { const fb = c.foundry && FL.can(), busy = mem.fr[key] && mem.fr[key].busy; html += `<button class="btn primary" data-act="run" ${busy ? "disabled" : ""}>${fb ? "Run tests" : "Run checks"}</button><button class="btn" data-act="reset">Reset code</button>`; }
     else html += `<button class="btn primary" data-act="check" ${mem.sel[key] == null || mem.conf[key] == null || st ? "disabled" : ""}>Check answer</button>`;
     html += `<button class="btn hint" data-act="hint" ${hintLeft <= 0 || st ? "disabled" : ""}>${hintLeft > 0 ? `Show hint (${hu}/${c.hints.length})` : "No more hints"}</button>
       <button class="btn reveal" data-act="reveal" ${canReveal && !st ? "" : "disabled"}>${st ? "Answer unlocked" : canReveal ? "Reveal answer" : `Reveal answer (${Math.min(hu, REVEAL_AFTER)}/${REVEAL_AFTER} hints)`}</button></div>`;
@@ -487,6 +498,7 @@
 
     if (hu) html += `<ol class="hints">${c.hints.slice(0, hu).map((t, i) => `<li><span class="hn">Hint ${i + 1}</span>${inline(t)}</li>`).join("")}</ol>`;
 
+    if (c.type === "code" && c.foundry && mem.fr[key]) html += FL.gradeHtml(mem.fr[key], c);
     const r = mem.res[key];
     if (c.type === "code" && r) {
       const pass = r.filter((x) => x.ok).length;
@@ -520,11 +532,11 @@
         const nm = (/contract\s+(\w+)\s+is\s+Test\b/.exec(c.test) || [])[1] || "";
         html += `<div class="ftest"><div class="label">Prove it with a Foundry test</div><p>${inline(c.testNote)}</p>
           <pre class="code ro">${hl(c.test)}</pre>
-          <div class="frow"><button class="btn small" data-act="copytest">${mem.copied === c.id ? "Copied" : "Copy test"}</button>
-          ${nm ? `<code class="cmd">forge test --match-contract ${esc(nm)} -vvvv</code>` : ""}</div>
-          <p class="note">Save it as <code>test/${esc(nm || "My")}.t.sol</code> next to the contract in <code>src/</code> (adjust the import path), then run the command above.</p></div>`;
+          <div class="frow">${FL.can() ? `<button class="btn small primary" data-act="runtest" ${mem.fr["t:" + c.id] && mem.fr["t:" + c.id].busy ? "disabled" : ""}>Run it here</button>` : ""}<button class="btn small" data-act="copytest">${mem.copied === c.id ? "Copied" : "Copy test"}</button></div>
+          ${frHtml("t:" + c.id)}
+          <p class="note">Want it in your own project? Save it as <code>test/${esc(nm || "My")}.t.sol</code>, fix the import path, and run <code>forge test --match-contract ${esc(nm || "My")} -vvvv</code>.</p></div>`;
       }
-      if (c.foundry) html += `<div class="ftest"><p class="note">Run it: <code>forge test --match-test ${esc((/function\s+(test\w+|invariant_\w+)/.exec(c.solution) || [])[1] || "test")} -vvvv</code>. Then break the contract on purpose and watch the test fail.</p></div>`;
+      if (c.foundry) html += `<div class="ftest"><p class="note">Try it yourself: edit the contract above in the Forge sandbox, break it on purpose, and watch your tests fail. The same file runs in real Foundry with <code>forge test</code>.</p></div>`;
       if (c.best) html += `<div class="label">Best practices</div>${list(c.best, "best")}`;
       if (c.real) html += `<div class="real"><span class="rl">Real-world</span>${inline(c.real)}</div>`;
       if (c.sec && ASK[c.sec]) html += `<div class="askbox"><span class="rl">Audit question to carry with you</span>${esc(ASK[c.sec])}</div>`;
@@ -539,18 +551,19 @@
       html += `</div>`;
     }
     $("#stage").innerHTML = html;
+    FL.bindKbar($("#stage"));
     const ed = $("#editor");
     if (ed) {
       const setDraft = (t) => { if (R) mem.rdraft[c.id] = t; else { S.drafts[c.id] = t; } };
-      ed.addEventListener("input", () => { setDraft(ed.value); if (!R) saveSoon(); });
-      ed.addEventListener("blur", () => { setDraft(ed.value); if (!R) save(); });
+      ed.addEventListener("input", () => { setDraft(edFull(c, ed)); if (!R) saveSoon(); });
+      ed.addEventListener("blur", () => { setDraft(edFull(c, ed)); if (!R) save(); });
       ed.addEventListener("keydown", (e) => {
         if (e.key === "Tab") {
           e.preventDefault();
           const a = ed.selectionStart, b = ed.selectionEnd;
           ed.value = ed.value.slice(0, a) + "    " + ed.value.slice(b);
           ed.selectionStart = ed.selectionEnd = a + 4;
-          setDraft(ed.value); if (!R) save();
+          setDraft(edFull(c, ed)); if (!R) save();
         } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); act("run"); }
       });
     }
@@ -761,10 +774,15 @@
     if (S.view === "today") renderToday();
     else if (S.view === "train") {
       const rv = reviewing();
-      ["#levels", "#level-blurb", "#chips"].forEach((s) => { $(s).style.display = rv ? "none" : ""; });
-      $(".legend").style.display = rv ? "none" : "";
-      if (!rv) renderTabs();
-      if (rv && mem.review.done) renderReviewDone(); else renderChallenge();
+      const sb = mem.sbx && !rv;
+      ["#levels", "#level-blurb", "#chips"].forEach((s) => { $(s).style.display = rv || sb ? "none" : ""; });
+      $(".legend").style.display = rv || sb ? "none" : "";
+      $("#sbx-bar").style.display = rv ? "none" : "";
+      $("#sbx-toggle").textContent = sb ? "Back to lessons" : "Forge sandbox";
+      $("#sbx-toggle").setAttribute("aria-pressed", sb ? "true" : "false");
+      if (!rv && !sb) renderTabs();
+      if (sb) renderSandbox();
+      else if (rv && mem.review.done) renderReviewDone(); else renderChallenge();
     }
     else if (S.view === "arena") renderArena();
     else if (S.view === "career") CAR.render($("#career"));
@@ -818,6 +836,50 @@
     return out.join("\n");
   }
 
+  const frHtml = (k) => { const o = mem.fr[k]; return !o ? "" : o.busy || o.error ? FL.gradeHtml(o) : FL.testsHtml(o.res); };
+  function progress(k, m) {
+    const o = k === "sbx" ? mem.sbxr : mem.fr[k];
+    if (!o || !o.busy) return;
+    o.busy = m;
+    const b = document.querySelector(".fr.busy");
+    if (b && b.lastChild) b.lastChild.textContent = m;
+  }
+  function runForge(c, code, R, key) {
+    const user = FL.userPart(c, code);
+    const tok = ++mem.frTok;
+    mem.fr[key] = { busy: "Starting the test runner" };
+    delete mem.res[key];
+    render();
+    FL.grade(c, user, (m) => { if (tok === mem.frTok) progress(key, m); })
+      .then((o) => {
+        if (tok !== mem.frTok) return;
+        mem.fr[key] = o;
+        if (o.passed) { if (R) finishReview("solved"); else mark(c.id, "solved"); }
+        save(); render();
+      })
+      .catch((e) => {
+        if (tok !== mem.frTok) return;
+        const res = runChecks(code, c.checks || []);
+        mem.res[key] = res;
+        mem.fr[key] = { error: e.message + " The basic structure check was used instead." };
+        if (res.every((x) => x.ok)) { if (R) finishReview("solved"); else mark(c.id, "solved"); }
+        save(); render();
+      });
+  }
+  function renderSandbox() {
+    $("#stage").innerHTML = FL.sandboxHtml(S.sbx || FL.TEMPLATES[1].code, mem.sbxr, mem.sbxRuns);
+    FL.bindKbar($("#stage"));
+    const ed = $("#sbx-ed");
+    if (ed) {
+      ed.addEventListener("input", () => { S.sbx = ed.value.slice(0, 59000); saveSoon(); });
+      ed.addEventListener("blur", () => { S.sbx = ed.value.slice(0, 59000); save(); });
+      ed.addEventListener("keydown", (e) => {
+        if (e.key === "Tab") { e.preventDefault(); FL.insert(ed, "    "); }
+        else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); act("sbx-run", ed); }
+      });
+    }
+  }
+
   function act(a, el) {
     if (a.startsWith("c-")) {
       mem.review = null;
@@ -854,14 +916,37 @@
     }
     else if (a === "run") {
       const ed = $("#editor");
-      if (ed) { if (R) mem.rdraft[c.id] = ed.value; else S.drafts[c.id] = ed.value; }
+      if (ed) { const t = edFull(c, ed); if (R) mem.rdraft[c.id] = t; else S.drafts[c.id] = t; }
       const code = R ? (mem.rdraft[c.id] != null ? mem.rdraft[c.id] : c.starter) : (S.drafts[c.id] != null ? S.drafts[c.id] : c.starter);
+      if (c.foundry && FL.can()) { runForge(c, code, R, key); return; }
       const res = runChecks(code, c.checks);
       mem.res[key] = res;
       if (res.every((x) => x.ok)) { if (R) finishReview("solved"); else mark(c.id, "solved"); }
       save();
     }
-    else if (a === "reset") { if (R) delete mem.rdraft[c.id]; else delete S.drafts[c.id]; delete mem.res[key]; save(); }
+    else if (a === "reset") { if (R) delete mem.rdraft[c.id]; else delete S.drafts[c.id]; delete mem.res[key]; delete mem.fr[key]; save(); }
+    else if (a === "runtest") {
+      const k = "t:" + c.id;
+      mem.fr[k] = { busy: "Starting the test runner" };
+      render();
+      FL.runSource(FL.testSource(c), { runs: 256 }, (m) => progress(k, m))
+        .then((r) => { mem.fr[k] = { res: r }; render(); })
+        .catch((e) => { mem.fr[k] = { error: e.message }; render(); });
+      return;
+    }
+    else if (a === "sbx-toggle") { flush(); mem.sbx = !mem.sbx; mem.review = null; window.scrollTo({ top: 0 }); }
+    else if (a === "sbx-tpl") { const t = FL.TEMPLATES.find((x) => x.id === el.dataset.id); if (t) { S.sbx = t.code; mem.sbxr = null; save(); } }
+    else if (a === "sbx-run") {
+      const ed = $("#sbx-ed"), sel = $("#sbx-runs");
+      if (ed) S.sbx = ed.value.slice(0, 59000);
+      if (sel) mem.sbxRuns = +sel.value || 256;
+      mem.sbxr = { busy: "Starting the test runner" };
+      save(); render();
+      FL.runSource(S.sbx || FL.TEMPLATES[1].code, { runs: mem.sbxRuns }, (m) => progress("sbx", m))
+        .then((r) => { mem.sbxr = { res: r }; render(); })
+        .catch((e) => { mem.sbxr = { error: e.message }; render(); });
+      return;
+    }
     else if (a === "load") { S.drafts[c.id] = c.solution; delete mem.res[key]; save(); }
     else if (a === "hint") { if (R) R.hints = Math.min(c.hints.length, R.hints + 1); else S.hints[c.id] = Math.min(c.hints.length, (S.hints[c.id] || 0) + 1); save(); }
     else if (a === "reveal") { if (v.hu >= REVEAL_AFTER) { if (R) finishReview("revealed"); else mark(c.id, "revealed"); mem.msg = null; save(); } }

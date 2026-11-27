@@ -1,7 +1,7 @@
 /* Pure scoring model: readiness, gates, next steps, job matching, finding grader, lab validators.
    Everything takes the saved state S (and optional overrides `ov` used only to simulate "what if I finish X"). */
 const Model = (function () {
-  const FOUNDRY_Q = ["1.10", "2.10", "2.11", "3.13", "3.14", "4.12", "4.13", "5.14", "5.8"];
+  const FOUNDRY_Q = ["1.10", "1.11", "2.10", "2.11", "2.12", "3.13", "3.14", "3.15", "4.12", "4.13", "4.14", "4.15", "5.14", "5.8"];
   const DEFI_Q = ["4.5", "4.6", "4.7", "5.1", "5.4", "5.5", "5.7"];
   const ARENA_W = { A1: 1, A2: 1, A3: 1.5, A4: 1.5, A5: 2, A6: 2 };
   const LEVELS = [[0, "Just starting"], [20, "Building foundations"], [40, "Getting competent"], [60, "Nearly there"], [75, "Job-ready"], [90, "Strong candidate"]];

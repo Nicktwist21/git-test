@@ -510,6 +510,42 @@ textarea:focus-visible, input:focus-visible { box-shadow: 0 0 0 4px var(--ring);
 .chip.due::before { content: ""; position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--hint-ink); }
 .legend .dd { width: 8px; height: 8px; border-radius: 50%; background: var(--hint-ink); margin-left: 12px; display: inline-block; }
 .badge[hidden] { display: none; }
+
+/* Forge Lab */
+.sbx-bar { display: flex; justify-content: flex-end; margin: 0 0 10px; }
+textarea.fed { width: 100%; display: block; font: 400 16px/1.55 var(--mono); background: var(--code-bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin: 0 0 10px; white-space: pre; overflow: auto; resize: vertical; color: inherit; tab-size: 4; }
+textarea.fed:focus { outline: 2px solid var(--accent, #5eead4); outline-offset: 1px; }
+details.locked { margin: 10px 0; }
+details.locked summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+.kbar { position: sticky; top: 76px; z-index: 5; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 6px; margin: 0 0 8px; display: grid; gap: 6px; }
+.krow { display: flex; gap: 6px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.krow::-webkit-scrollbar { display: none; }
+.kkey, .ksnip { flex: none; min-width: 40px; min-height: 40px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--code-bg); color: inherit; font: 500 15px/1 var(--mono); touch-action: manipulation; }
+.ksnip { font-size: 13px; min-height: 36px; }
+.kkey:active, .ksnip:active { transform: scale(.96); }
+.fr { margin-top: 14px; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: var(--bg); }
+.fr.busy { display: flex; gap: 10px; align-items: center; }
+.spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent, #5eead4); animation: frspin .8s linear infinite; flex: none; }
+@keyframes frspin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+.fr .rhead .ms { float: right; font: 400 12px var(--mono); opacity: .6; }
+ul.ft { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; }
+ul.ft li { display: flex; gap: 10px; align-items: flex-start; }
+ul.ft li.skip .pill { background: var(--line); color: inherit; }
+.fbody { min-width: 0; flex: 1; }
+.fname code { overflow-wrap: anywhere; }
+.fname .meta { font-size: 12px; opacity: .65; margin-left: 4px; }
+.freason { margin-top: 4px; font: 400 13px/1.5 var(--mono); overflow-wrap: anywhere; color: var(--bad); }
+.freason.mut { color: inherit; opacity: .75; }
+.fcount { margin-top: 6px; font-size: 13px; overflow-wrap: anywhere; }
+ol.fseq { margin: 4px 0 0 18px; padding: 0; font: 400 12.5px/1.5 var(--mono); }
+pre.flog, pre.errs, .ftrace pre { font: 400 12px/1.5 var(--mono); background: var(--code-bg); border-radius: 8px; padding: 10px; margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 360px; overflow: auto; }
+.ftrace summary { cursor: pointer; font-size: 13px; opacity: .8; margin-top: 6px; }
+.fr.hunt { margin-top: 12px; }
+.sbx .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 4px 0 8px; }
+.fz { font-size: 14px; display: inline-flex; gap: 6px; align-items: center; }
+.fz select { font-size: 16px; }
+.sbx details.iv { margin-top: 16px; }
 </style>
 </head>
 <body>
@@ -525,6 +561,7 @@ textarea:focus-visible, input:focus-visible { box-shadow: 0 0 0 4px var(--ring);
     <section class="playbook" id="today" hidden></section>
     <section class="playbook" id="career" hidden></section>
     <section id="train" hidden>
+      <div class="sbx-bar" id="sbx-bar"><button class="btn small" id="sbx-toggle" data-act="sbx-toggle" aria-pressed="false">Forge sandbox</button></div>
       <nav class="levels" id="levels" aria-label="Levels"></nav>
       <p class="blurb" id="level-blurb"></p>
       <div class="chips" id="chips" aria-label="Questions"></div>
@@ -543,6 +580,7 @@ textarea:focus-visible, input:focus-visible { box-shadow: 0 0 0 4px var(--ring);
 <script src="more.js"></script>
 <script src="foundry.js"></script>
 <script src="checks.js"></script>
+<script src="forgelab.js"></script>
 <script src="learn.js"></script>
 <script src="labfiles.js"></script>
 <script src="career.js"></script>
