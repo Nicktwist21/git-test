@@ -394,7 +394,8 @@
     $("#bar-rev").style.width = (rev / total) * 100 + "%";
     VIEWS.forEach((v) => $("#btn-" + v).classList.toggle("on", S.view === v));
     const due = dueIds().length;
-    $("#btn-today").innerHTML = due ? `Today <span class="badge">${due}</span>` : "Today";
+    const bd = $("#due-badge"); bd.hidden = !due; bd.textContent = due || "";
+    $("#btn-today").setAttribute("aria-label", due ? `Today, ${due} due for review` : "Today");
   }
 
   function renderTabs() {
@@ -406,6 +407,7 @@
         <span class="lvl-count">${doneCount(list)}/${list.length}</span></button>`;
     }).join("");
     $("#level-blurb").textContent = LEVELS[cur - 1].blurb;
+    { const box = $("#levels"), on = box.querySelector(".lvl.on"); if (on && box.scrollWidth > box.clientWidth) box.scrollLeft = on.offsetLeft - (box.clientWidth - on.offsetWidth) / 2; }
     $("#chips").innerHTML = levelOf(cur).map((c, i) => {
       const st = S.status[c.id] || "todo";
       const due = S.sr[c.id] && S.sr[c.id].due <= today() ? "due" : "";

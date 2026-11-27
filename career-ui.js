@@ -2,7 +2,7 @@
 function makeCareer(api) {
   const esc = api.esc, inline = api.inline, hl = api.hl, plural = api.plural;
   const S = () => api.S();
-  const SUBS = [["ready", "Readiness"], ["lab", "Lab"], ["acct", "DeFi math"], ["reports", "Reports"], ["jobs", "Job match"]];
+  const SUBS = [["ready", "Readiness"], ["lab", "Lab"], ["acct", "DeFi"], ["reports", "Reports"], ["jobs", "Jobs"]];
   const M = { lab: null, acct: null, fnd: null, job: null, jobText: "", jobName: "", acctIn: {}, acctMsg: {}, acctHint: {}, ex: {}, fres: {}, plan: false, copied: "", why: false, savedMsg: "" };
   const pct = (x) => Math.round(x * 100);
   const bar = (x, cls) => `<div class="bar2 ${cls || ""}"><span style="width:${Math.max(0, Math.min(100, pct(x)))}%"></span></div>`;
@@ -184,7 +184,8 @@ function makeCareer(api) {
     if (M.lab && labBy(M.lab)) return renderLabDetail(labBy(M.lab));
     const shipped = LAB.filter((l) => Model.labState(S(), l).shipped).length;
     return `<h2>Portfolio Lab</h2>
-      <p class="prompt">A job listing that asks for Foundry experience gives you a concrete portfolio task: take an authorized training target, write a reproduction, pin the commit, and document the command that runs it. Then explain what the test establishes and where its assumptions stop. For DeFi roles, add an accounting walkthrough that connects the test to a lending or vault rule. Each project below is that task, with working code you can run today.</p>
+      <p class="prompt">Six projects that turn what you learned into repos an employer can open and run.</p>
+      <details class="iv"><summary>How a project works</summary><ul class="best"><li><b>The task.</b> Take an authorized training target, write a reproduction, pin the commit and document the command that runs it.</li><li><b>The explanation.</b> Say what the test establishes and where its assumptions stop.</li><li><b>DeFi roles.</b> Add the accounting rule the test protects, as an inequality.</li><li><b>The code.</b> Every project has working code you can run today.</li></ul></details>
       <div class="score"><div><div class="sbig">${shipped}<small>/${LAB.length}</small></div><div class="rsub">shipped</div></div><div class="rsub">Employers read two or three strong repos, not six weak ones. Ship at least ${Math.min(3, LAB.length)}. One shipped project already lifts your readiness cap.</div></div>
       <div class="pbgrid">${LAB.map(labCard).join("")}</div>
       <details class="iv"><summary>What makes a repo employers trust</summary><ul class="best">
@@ -234,7 +235,8 @@ function makeCareer(api) {
     const done = ACCT.filter((w) => Model.acctScore(S(), w.id) >= 0.8).length;
     const topics = [...new Set(ACCT.map((w) => w.topic))];
     return `<h2>DeFi math</h2>
-      <p class="prompt">DeFi teams test whether you can do the accounting by hand. Each walkthrough gives a rule, a worked example with real numbers, and questions where you calculate the answer yourself. Then it shows the Foundry test that protects the rule and how the bug appears in audits. Do these before the matching Lab project.</p>
+      <p class="prompt">DeFi teams test whether you can do the accounting by hand. Work each example with real numbers, then see the test that protects the rule.</p>
+      <details class="iv"><summary>How a walkthrough works</summary><ul class="best"><li><b>Rule and example.</b> A short rule, then a worked example with real numbers.</li><li><b>Your turn.</b> Calculate the answers yourself. Hints help, and the answer unlocks after two wrong tries.</li><li><b>Proof.</b> See the Foundry test and how the bug shows up in audits.</li><li><b>Order.</b> Do the math before the matching Lab project.</li></ul></details>
       <div class="score"><div><div class="sbig">${done}<small>/${ACCT.length}</small></div><div class="rsub">finished</div></div><div class="rsub">Round down unless a question says otherwise. Integer math is the point: in Solidity there are no decimals.</div></div>
       ${topics.map((t) => `<h3 class="h3">${esc(t)}</h3><div class="pbgrid">${ACCT.filter((w) => w.topic === t).map((w) => {
         const sc = Model.acctScore(S(), w.id), e = S().acct[w.id], n = e ? e.r.filter((x) => x === 1).length : 0;
@@ -284,7 +286,7 @@ function makeCareer(api) {
     const s = S();
     const done = FINDINGS.filter((f) => Model.fndScore(s, f.id) >= 0.7).length;
     return `<h2>Write-ups</h2>
-      <p class="prompt">Auditors are paid for reports, and engineers are judged on how clearly they explain a bug. Each scenario gives you a real piece of vulnerable code from the Arena. You write the finding the way a contest or audit report would: title, severity, impact, likelihood, root cause, proof of concept and fix. You are scored on the concrete ideas a reviewer looks for, then you see a model write-up to compare.</p>
+      <p class="prompt">Auditors are paid for reports, and engineers are judged on how clearly they explain a bug. Write the finding the way a contest report would, then compare with a model write-up.</p>
       <div class="score"><div><div class="sbig">${done}<small>/${FINDINGS.length}</small></div><div class="rsub">at 70 or better</div></div><div class="rsub">Two write-ups at 70 or better lifts the Write-ups gate on your readiness. The check reads for specific ideas, so also compare with the model afterwards.</div></div>
       <details class="iv" ${done ? "" : "open"}><summary>The anatomy of a good finding</summary><ul class="best">
         <li><b>Title:</b> what is wrong, where, and the consequence in one line. "Anyone can call setOwner() and take ownership" beats "Access control issue".</li>
@@ -351,7 +353,7 @@ function makeCareer(api) {
     const text = M.jobText !== "" ? M.jobText : sel ? sel.text : "";
     const saved = s.jobs.map((j) => { const ft = Model.jobFit(s, j.text); return `<li class="${j.id === M.job ? "on" : ""}"><div class="nl-main"><b>${esc(j.name)}</b><div class="rsub">${ft.fit === null ? "no skills found" : pct(ft.fit) + "% fit"} · ${plural(ft.trained.length + ft.outside.length, "skill")} found</div></div><button class="btn small" data-act="c-job-open" data-id="${j.id}">Open</button><button class="btn small" data-act="c-job-del" data-id="${j.id}" aria-label="Delete ${esc(j.name)}">Delete</button></li>`; }).join("");
     return `<h2>Job match</h2>
-      <p class="prompt">Paste a real job listing. The dojo finds the skills it asks for, shows which ones you have and which you do not, and points to the exact lesson, lab or drill that trains each gap. Listings you save feed the Focus list on your Readiness page, so the whole dojo bends toward the jobs you want. Use the Auditor and Engineer listings below to see how it works.</p>
+      <p class="prompt">Paste a real job listing to see which of its skills you have, and which lesson, lab or drill closes each gap. Saved listings feed the Focus list on your Readiness page.</p>
       <div class="frow">${JOB_SAMPLES.map((x) => `<button class="btn small" data-act="c-job-sample" data-id="${x.id}">${esc(x.name.replace("Sample: ", ""))}</button>`).join("")}</div>
       <label class="label" for="job-name">Name (company and role)</label><input id="job-name" class="fld one" data-in="job:name" value="${esc(M.jobName)}" placeholder="Example: Acme Labs, Solidity engineer" autocomplete="off">
       <label class="label" for="job-text">Listing text</label><textarea id="job-text" class="fld" rows="8" data-in="job:text" placeholder="Paste the full listing here" spellcheck="false">${esc(text)}</textarea>
@@ -465,7 +467,7 @@ function makeCareer(api) {
     const s = S(), r = Model.readiness(s, s.role);
     const ns = r.final < Model.TARGET ? Model.nextSteps(s, s.role, 1).steps[0] : null;
     return `<div class="tcard rdy"><div class="th">Job readiness · ${esc(r.role.name)}</div>
-      <div class="rtop mini"><div><div class="rbig sm">${r.final.toFixed(0)}<small>/100</small></div><div class="rlevel">${esc(r.level)}</div></div></div>
+      <div class="rtop compact"><div><div class="rbig sm">${r.final.toFixed(0)}<small>/100</small></div><div class="rlevel">${esc(r.level)}</div></div></div>
       <div class="rbar slim"><i class="raw" style="width:${r.raw}%"></i><i class="fin" style="width:${r.final}%"></i></div>
       ${r.capBy.length ? `<p class="rsub">Held back by: ${r.capBy.map((g) => esc(g.label)).join(", ")}</p>` : ""}
       ${ns ? `<p class="rsub">Best next move: <b>${esc(ns.label)}</b> (+${Math.max(ns.gain, ns.rawGain).toFixed(1)})</p>` : ""}

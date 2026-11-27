@@ -6,6 +6,7 @@
 <title>Solidity Dojo</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#2748d6">
+<meta name="description" content="Learn Solidity and smart contract security by writing, breaking, fixing and testing real code.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Dojo">
@@ -416,24 +417,135 @@ table.kt.setup td:first-child { font-weight: 600; width: 40%; }
 .results.chk { list-style: none; padding: 0; display: grid; gap: 6px; margin: 8px 0; }
 .results.chk li { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; }
 @media (max-width: 640px) { .roles3 { gap: 6px; } .rbig { font-size: 46px; } .subtab { padding: 10px 10px; font-size: 14px; } }
+
+/* ===== Design refresh: type, depth, navigation, touch targets ===== */
+:root { --radius: 16px; --shadow: 0 1px 2px rgba(15,26,48,.05), 0 14px 32px -18px rgba(39,72,214,.28); --ring: color-mix(in srgb, var(--accent) 35%, transparent); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --shadow: 0 1px 2px rgba(0,0,0,.35), 0 16px 36px -20px rgba(0,0,0,.7); } }
+:root[data-theme="dark"] { --shadow: 0 1px 2px rgba(0,0,0,.35), 0 16px 36px -20px rgba(0,0,0,.7); }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; scroll-padding-top: 72px; }
+body { background: radial-gradient(900px 380px at 50% -140px, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%), var(--bg); font-size: 16px; line-height: 1.6; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+p, li, .note, .rsub { text-wrap: pretty; }
+h2, h3, .brand { text-wrap: balance; }
+h2 { font: 700 27px/1.14 var(--display); letter-spacing: -.028em; margin: 2px 0 12px; }
+.stage h2 { font-size: 26px; margin-top: 6px; }
+h3 { letter-spacing: -.015em; }
+.prompt { max-width: 64ch; color: color-mix(in srgb, var(--ink) 90%, var(--muted)); }
+.label { font-size: 11.5px; letter-spacing: .09em; margin: 20px 0 8px; }
+.note { line-height: 1.5; }
+.rsub { line-height: 1.45; }
+.tbig, .sbig, .rbig, .rcn { letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+code { background: color-mix(in srgb, var(--accent) 7%, var(--code-bg)); border-color: color-mix(in srgb, var(--accent) 14%, var(--line)); }
+.skip { position: absolute; left: -999px; top: 8px; z-index: 100; padding: 8px 14px; border-radius: 8px; background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.skip:focus { left: 12px; }
+
+/* header */
+header.top { position: sticky; top: 0; z-index: 30; margin: 0 -16px 18px; padding: 10px 16px 12px; background: var(--bg); gap: 10px 20px; }
+.brand { font-size: 23px; letter-spacing: -.035em; }
+.brand small { font-size: 12.5px; margin-top: 4px; }
+.bar { height: 6px; }
+#progress-text { margin-top: 5px; font-size: 12.5px; }
+.switch { gap: 2px; padding: 4px; border-radius: 14px; box-shadow: var(--shadow); overflow: visible; }
+.switch button { position: relative; display: inline-flex; align-items: center; gap: 7px; padding: 8px 13px; border-radius: 10px; font-size: 14.5px; font-weight: 500; transition: background .18s, color .18s; }
+.switch button:hover:not(.on) { background: color-mix(in srgb, var(--accent) 8%, transparent); color: var(--ink); }
+.ti { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* surfaces */
+.stage, .playbook { border-radius: var(--radius); box-shadow: var(--shadow); border-color: color-mix(in srgb, var(--line) 65%, transparent); padding: 24px; }
+.tstat, .tcard, .pb, .rcard, .score, .nextl li, .gates li, .areas li, .jobl li, .gl li, .modelf, .rc, .hc, .composer { border-radius: 14px; }
+.rcard { box-shadow: var(--shadow); }
+.tcard { transition: border-color .18s, transform .18s; }
+.tstat { background: color-mix(in srgb, var(--accent) 4%, var(--bg)); }
+.tag { font-size: 11.5px; padding: 2px 9px; font-weight: 500; }
+.concept { border-radius: 0 12px 12px 0; }
+.opt { min-height: 48px; border-radius: 12px; transition: border-color .15s, background .15s, transform .12s; }
+.opt:hover:not(:disabled):not(.sel) { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); background: color-mix(in srgb, var(--accent) 4%, var(--surface)); }
+.opt:active:not(:disabled) { transform: scale(.992); }
+.chip.solved { border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); }
+.chip.revealed { border-color: color-mix(in srgb, var(--hint-ink) 45%, var(--line)); }
+.lvl { transition: border-color .15s, box-shadow .15s; }
+.levels { position: relative; }
+
+/* buttons: clear hierarchy, 44px touch targets, press feedback */
+.btn { min-height: 44px; border-radius: 12px; font-weight: 600; letter-spacing: -.005em; transition: background .15s, border-color .15s, transform .1s, box-shadow .15s, filter .15s; }
+.btn.small { min-height: 36px; border-radius: 10px; font-weight: 500; }
+.btn:hover:not(:disabled) { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+.btn:active:not(:disabled) { transform: translateY(1px) scale(.99); }
+.btn.primary { box-shadow: 0 1px 0 rgba(255,255,255,.2) inset, 0 8px 18px -10px var(--accent); }
+.btn.primary:hover:not(:disabled) { filter: brightness(1.08); border-color: var(--accent); }
+.btn.hint, .btn.reveal { font-weight: 500; }
+.mini { min-height: 28px; }
+.link { min-height: 32px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+textarea:focus-visible, input:focus-visible { box-shadow: 0 0 0 4px var(--ring); outline-offset: 0; }
+.fld { transition: border-color .15s, box-shadow .15s; }
+
+/* subtabs */
+.subtabs { gap: 0; margin-bottom: 18px; }
+.subtab { flex: 1 1 auto; text-align: center; padding: 11px 8px; font-size: 14.5px; font-weight: 600; transition: color .15s; }
+.subtab:hover:not(.on) { color: var(--ink); }
+
+/* readiness polish */
+.rtop.compact { display: block; }
+.rdy .rbar { align-self: stretch; width: 100%; }
+.rdy .rtop { width: 100%; }
+.rbig.sm { font-size: 40px; }
+.rtop.compact .rlevel { margin-top: 2px; }
+.rcard .rbig { background: linear-gradient(180deg, var(--ink), color-mix(in srgb, var(--ink) 70%, var(--accent))); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.rbar .fin { background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 80%, #000), var(--accent)); }
+
+@media (prefers-reduced-motion: no-preference) {
+  main > section:not([hidden]) { animation: rise .32s cubic-bezier(.2,.7,.2,1) both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+/* phone: tab bar at the bottom within thumb reach, slim sticky header, one-row level scroller */
+@media (max-width: 640px) {
+  .wrap { padding: max(12px, env(safe-area-inset-top)) 14px calc(96px + env(safe-area-inset-bottom)); }
+  header.top { margin: 0 -14px 12px; padding: 8px 14px 10px; flex-wrap: wrap; gap: 6px; }
+  .brand { font-size: 20px; }
+  .brand small { display: none; }
+  .switch { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; padding: 6px 8px max(8px, env(safe-area-inset-bottom)); border-radius: 0; border: 0; border-top: 1px solid var(--line); background: var(--surface); box-shadow: 0 -10px 28px -18px rgba(15,26,48,.45); max-width: none; }
+  .switch button { flex-direction: column; justify-content: center; gap: 3px; padding: 7px 0 5px; font-size: 11px; font-weight: 600; letter-spacing: .01em; min-width: 0; border-radius: 12px; color: var(--muted); }
+  .switch button.on { background: color-mix(in srgb, var(--accent) 13%, transparent); color: var(--accent); }
+  .switch button .ti { width: 22px; height: 22px; }
+  .switch button .badge { position: absolute; top: 2px; left: 50%; margin: 0 0 0 6px; min-width: 16px; line-height: 16px; font-size: 10.5px; padding: 0 4px; }
+  .switch button.on .badge { background: var(--sec); color: #fff; }
+  .stage, .playbook { padding: 18px 16px; }
+  h2 { font-size: 24px; }
+  .stage h2 { font-size: 23px; }
+  .levels { display: flex; overflow-x: auto; gap: 6px; scroll-snap-type: x proximity; scrollbar-width: none; margin: 0 -14px; padding: 2px 14px 6px; }
+  .levels::-webkit-scrollbar { display: none; }
+  .lvl { flex: none; min-width: 116px; scroll-snap-align: center; }
+  .chip { width: 40px; height: 40px; }
+  .subtab { padding: 11px 4px; font-size: 14px; }
+  .tcards { gap: 10px; }
+  .btn { flex: 1 1 auto; }
+}
+@media (min-width: 641px) { .wrap { padding-top: 20px; } }
+.chip.due { box-shadow: none; }
+.chip.due::before { content: ""; position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--hint-ink); }
+.legend .dd { width: 8px; height: 8px; border-radius: 50%; background: var(--hint-ink); margin-left: 12px; display: inline-block; }
+.badge[hidden] { display: none; }
 </style>
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 <div class="wrap">
   <header class="top">
     <div class="brand">Solidity Dojo<small>Learn Solidity by writing it. Security is part of every level.</small></div>
-    <div class="switch" role="tablist"><button id="btn-today" role="tab">Today</button><button id="btn-train" role="tab">Train</button><button id="btn-arena" role="tab">Arena</button><button id="btn-career" role="tab">Career</button><button id="btn-playbook" role="tab">Playbook</button><button id="btn-roadmap" role="tab">Roadmap</button></div>
+    <nav class="switch" role="tablist" aria-label="Sections"><button id="btn-today" role="tab"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M8 3v4M16 3v4M8.5 13l2.5 2.5 4.5-5"/></svg><span class="tl">Today</span><span class="badge" id="due-badge" hidden></span></button><button id="btn-train" role="tab"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/></svg><span class="tl">Train</span></button><button id="btn-arena" role="tab"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><span class="tl">Arena</span></button><button id="btn-career" role="tab"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="7.5" width="17" height="12" rx="2.5"/><path d="M9 7.5V6a2 2 0 012-2h2a2 2 0 012 2v1.5M3.5 13h17"/></svg><span class="tl">Career</span></button><button id="btn-playbook" role="tab"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5.5c0 4.5-3 7.8-7 9.5-4-1.7-7-5-7-9.5V6z"/><path d="M9 12l2.2 2.2L15.5 10"/></svg><span class="tl">Playbook</span></button><button id="btn-roadmap" role="tab"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="6" r="2.2"/><path d="M8.2 18H15a3 3 0 000-6H9a3 3 0 010-6h6.8"/></svg><span class="tl">Roadmap</span></button></nav>
     <div class="prog"><div class="bar"><span id="bar-solved"></span><span id="bar-rev"></span></div><div id="progress-text"></div></div>
   </header>
 
-  <main>
+  <main id="main">
     <section class="playbook" id="today" hidden></section>
     <section class="playbook" id="career" hidden></section>
     <section id="train" hidden>
       <nav class="levels" id="levels" aria-label="Levels"></nav>
       <p class="blurb" id="level-blurb"></p>
       <div class="chips" id="chips" aria-label="Questions"></div>
-      <div class="legend"><i></i>Security question</div>
+      <div class="legend"><i></i>Security question<span class="dd"></span>Due for review</div>
       <div class="stage" id="stage"></div>
     </section>
     <section class="playbook" id="arena" hidden></section>
