@@ -13,7 +13,7 @@
     lab: {}, acct: {}, fnd: {}, jobs: [], role: "engineer", csub: "ready", mpd: 45, dpw: 5, hist: [], bk: 0, t: 0, rs: 0 });
   let S = fresh();
   const mem = { sel: {}, wrong: {}, res: {}, conf: {}, rdraft: {}, confirm: false, msg: null, backup: false, note: "", copied: "", stored: true,
-    review: null, fr: {}, sbx: false, sbxr: null, sbxRuns: 256, frTok: 0, pm: null, al: null, acls: "", asev: "H", flash: "", queued: 0 };
+    review: null, coach: {}, fr: {}, sbx: false, sbxr: null, sbxRuns: 256, frTok: 0, pm: null, al: null, acls: "", asev: "H", flash: "", queued: 0 };
 
   /* ---------- storage: clean everything that comes from storage or a backup code ---------- */
   const int = (x, lo, hi) => { x = Math.floor(+x); return Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : null; };
@@ -289,7 +289,7 @@
   const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const inline = (s) => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>");
   const KW = /(\/\/[^\n]*)|("(?:[^"\\\n]|\\.)*")|\b(pragma|solidity|contract|interface|library|abstract|function|returns|return|external|public|internal|private|view|pure|payable|memory|calldata|storage|mapping|struct|event|emit|error|revert|require|if|else|for|while|modifier|constructor|receive|fallback|immutable|constant|unchecked|import|is|new|delete|assembly|override|virtual|indexed|try|catch)\b|\b(uint256|uint128|uint112|uint96|uint80|uint64|uint8|int256|address|bool|bytes32|bytes4|bytes|string|uint)\b|\b(\d[\d_]*(?:e\d+)?)\b/g;
-  FL.init({ esc, hl: (code) => hl(code) });
+  FL.init({ esc, inline, hl: (code) => hl(code) });
   const hl = (code) => esc(code).replace(KW, (m, c, s, k, t, n) =>
     c ? `<span class="t-c">${m}</span>` : s ? `<span class="t-s">${m}</span>` :
     k ? `<span class="t-k">${m}</span>` : t ? `<span class="t-t">${m}</span>` : `<span class="t-n">${m}</span>`);
@@ -448,7 +448,7 @@
 
     if (!R) {
       if (c.concept) html += `<div class="concept"><div class="clabel">Concept</div><p>${inline(c.concept)}</p></div>`;
-      if (c.steps) {
+      if (c.steps && !c.foundry) {
         const t = c.type === "code" ? "What to do" : c.type === "line" ? "How to find it" : "How to approach it";
         html += `<div class="label">${t}</div><ol class="steps">${c.steps.map((x) => `<li>${inline(x)}</li>`).join("")}</ol>`;
       }
@@ -459,6 +459,7 @@
       const draft = R ? (mem.rdraft[c.id] != null ? mem.rdraft[c.id] : c.starter) : (S.drafts[c.id] != null ? S.drafts[c.id] : c.starter);
       if (c.foundry) {
         html += FL.editorBlock(c, FL.userPart(c, draft)) +
+          `<details class="coach" id="coach-wrap" ${mem.coach[c.id] && mem.coach[c.id].open ? "open" : ""}><summary>Line by line coach</summary><div id="coach">${FL.coachHtml(c, mem.coach[c.id])}</div></details>` +
           `<p class="note">${FL.can() ? "Tap Run tests. It compiles and runs your tests on this device with the same cheatcodes as Foundry. The first run downloads the compiler once (about 6 MB)." : "The test runner is not available here, so checks look for the required test structure. Run it in Foundry to see it pass."}</p>`;
       } else {
         html += `<label class="label" for="editor">Your solution</label>
@@ -531,7 +532,10 @@
       if (c.test) {
         const nm = (/contract\s+(\w+)\s+is\s+Test\b/.exec(c.test) || [])[1] || "";
         html += `<div class="ftest"><div class="label">Prove it with a Foundry test</div><p>${inline(c.testNote)}</p>
-          <pre class="code ro">${hl(c.test)}</pre>
+          <p class="note">Try writing this test yourself first. Open the sandbox with the contract loaded, then use the coach if you get stuck.</p>
+          <div class="frow"><button class="btn small primary" data-act="sbx-practice">Write it in the sandbox</button></div>
+          <details class="coach"><summary>Line by line coach</summary><div id="coach2">${FL.coachHtml(c, mem.coach[c.id])}</div></details>
+          <details class="coach"><summary>Show the finished test</summary><pre class="code ro">${hl(c.test)}</pre></details>
           <div class="frow">${FL.can() ? `<button class="btn small primary" data-act="runtest" ${mem.fr["t:" + c.id] && mem.fr["t:" + c.id].busy ? "disabled" : ""}>Run it here</button>` : ""}<button class="btn small" data-act="copytest">${mem.copied === c.id ? "Copied" : "Copy test"}</button></div>
           ${frHtml("t:" + c.id)}
           <p class="note">Want it in your own project? Save it as <code>test/${esc(nm || "My")}.t.sol</code>, fix the import path, and run <code>forge test --match-contract ${esc(nm || "My")} -vvvv</code>.</p></div>`;
@@ -925,6 +929,15 @@
       save();
     }
     else if (a === "reset") { if (R) delete mem.rdraft[c.id]; else delete S.drafts[c.id]; delete mem.res[key]; delete mem.fr[key]; save(); }
+    else if (a === "coach-next") {
+      const st = (mem.coach[c.id] = mem.coach[c.id] || { open: true, shown: {} });
+      const b = +el.dataset.b, tot = FL.coachBlocks(c)[b].lines.length;
+      st.shown[b] = Math.min(tot, (st.shown[b] || 0) + 1);
+      const box = $("#coach") || $("#coach2");
+      if (box) box.innerHTML = FL.coachHtml(c, st);
+      return;
+    }
+    else if (a === "sbx-practice") { S.sbx = FL.blankFor(c); mem.sbxr = null; mem.sbx = true; save(); window.scrollTo({ top: 0 }); }
     else if (a === "runtest") {
       const k = "t:" + c.id;
       mem.fr[k] = { busy: "Starting the test runner" };

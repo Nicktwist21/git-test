@@ -139,6 +139,77 @@ const FL_TEMPLATES = [
   { id: "bank", name: "A bank with a bug to find", code: FL_HEAD + 'import "forge-std/Test.sol";\n\n// This bank has a bug. Write tests until one fails and shows you what is wrong.\ncontract Bank {\n    mapping(address => uint256) public balances;\n\n    function deposit() external payable {\n        balances[msg.sender] += msg.value;\n    }\n\n    function withdraw(uint256 amount) external {\n        require(balances[msg.sender] >= amount, "insufficient");\n        (bool ok, ) = msg.sender.call{value: amount}("");\n        require(ok, "send failed");\n        balances[msg.sender] -= amount;\n    }\n}\n\ncontract Thief {\n    Bank bank;\n    constructor(Bank b) { bank = b; }\n    function attack() external payable {\n        bank.deposit{value: msg.value}();\n        bank.withdraw(msg.value);\n    }\n    receive() external payable {\n        if (address(bank).balance >= msg.value) bank.withdraw(msg.value);\n    }\n}\n\ncontract BankTest is Test {\n    Bank bank;\n    address alice = makeAddr("alice");\n\n    function setUp() public {\n        bank = new Bank();\n        vm.deal(alice, 10 ether);\n        vm.prank(alice);\n        bank.deposit{value: 10 ether}();\n    }\n\n    // Try it: deploy a Thief, fund it, call attack{value: 1 ether}(),\n    // then assert what the bank still holds. Read the trace to see the loop.\n    function test_AliceBalance() public view {\n        assertEq(bank.balances(alice), 10 ether);\n    }\n}\n' },
 ];
 
+
+/* ---------------------------------------------------------------- line by line coach */
+const FL_EXPL = [
+  [/^contract\s+(\w+)\s+is\s+Test/, (m) => "Declares " + m[1] + " as a test contract. Inheriting from `Test` gives you `vm` (cheatcodes), the assert functions and `console.log`."],
+  [/^function\s+setUp\s*\(/, () => "`setUp` runs automatically before every single test, so each test starts from a clean state."],
+  [/^function\s+testFuzz\w*\s*\(([^)]*)\)/, (m) => "A fuzz test. Foundry runs it many times, each time giving `" + m[1].trim() + "` random values. Write a rule that must hold for every value."],
+  [/^function\s+invariant\w*\s*\(/, () => "An invariant. Foundry makes random calls on your target contracts, then calls this function after each one. It must never fail."],
+  [/^function\s+test\w*\s*\(/, (m) => "One test. It passes if it finishes without reverting and every assert holds. Its name must start with `test`." + (/\bview\b/.test(m.input) ? " `view` is fine here because it only reads state." : "")],
+  [/^function\s+(\w+)\s*\(/, (m) => "A helper function named `" + m[1] + "`. It is not run as a test because its name does not start with `test`. Tests call it to avoid repeating code."],
+  [/^receive\s*\(\s*\)/, () => "Lets this test contract receive plain ETH. Without it, any payment to the test contract reverts."],
+  [/^\}$/, () => "Closes the function."],
+  [/^(\w+(\[\])?)\s+(\w+)\s*=\s*new\s+(\w+)\s*\(/, (m) => "Deploys a fresh `" + m[4] + "` and keeps its address in `" + m[3] + "`."],
+  [/^(\w+)\s*=\s*new\s+(\w+)\s*\(/, (m) => "Deploys a fresh `" + m[2] + "` and stores it in `" + m[1] + "`, which is declared above the functions."],
+  [/^address\s+(\w+)\s*=\s*makeAddr\(/, (m) => "Creates a named test address. `makeAddr` gives the same address every time for the same name."],
+  [/^vm\.startPrank\(/, () => "Every call from here until `vm.stopPrank()` comes from that address."],
+  [/^vm\.stopPrank\(/, () => "Ends the pranking started above. Calls come from this test contract again."],
+  [/^vm\.prank\(/, () => "The very next call comes from this address instead of from the test contract. It only lasts one call."],
+  [/^vm\.deal\(/, () => "Sets an address's ETH balance. Test addresses start with none, so give them ETH before they pay."],
+  [/^vm\.warp\(/, () => "Sets `block.timestamp`. Use it to jump forward in time."],
+  [/^vm\.roll\(/, () => "Sets `block.number`."],
+  [/^vm\.expectRevert\(/, () => "Says the very next call must revert. The test fails if it does not. The argument says which error to expect, so a different revert is not accepted."],
+  [/^vm\.expectEmit\(/, () => "Says the next call must emit an event. The four flags choose which parts to compare: topic 1, topic 2, topic 3, then the data. The next line is the event exactly as it should look."],
+  [/^emit\s/, () => "The event the contract is expected to emit. Foundry compares it with what really happened."],
+  [/^vm\.mockCall\(/, () => "Makes any call to that address with that calldata return the value you choose. The address needs no real contract."],
+  [/^vm\.assume\(/, () => "Throws away fuzz inputs that break the condition. Use `bound` when you can, because `assume` wastes runs."],
+  [/^targetContract\(/, () => "Tells the invariant fuzzer which contract to call at random. Point it at your handler."],
+  [/^(\w+)\s*=\s*bound\(/, (m) => "`bound` squeezes the random `" + m[1] + "` into your range, so the test only tries legal inputs."],
+  [/^assertEq\(/, () => "Fails the test unless both values are equal. The failure message prints both, which makes the bug easy to see."],
+  [/^assert(Le|Lt|Ge|Gt)\(/, (m) => "Fails the test unless the first value is " + ({ Le: "less than or equal to", Lt: "less than", Ge: "greater than or equal to", Gt: "greater than" })[m[1]] + " the second."],
+  [/^assertTrue\(|^assertFalse\(/, () => "Fails the test unless the condition is true (or false for `assertFalse`)."],
+  [/^console\.log\(/, () => "Prints a value in the test output. Handy while debugging."],
+  [/^(uint256|uint|int256|address|bool|bytes\d*|bytes\[\]|string)\s+(\w+)\s*=\s*/, (m) => "Saves a value in a local variable named `" + m[2] + "` so you can use it again below."],
+  [/^(\w+)\.(\w+)\{value:\s*([^}]+)\}\(/, (m) => "Calls `" + m[2] + "` on `" + m[1] + "` and sends " + m[3].trim() + " of ETH with it."],
+  [/^(\w+)\.(\w+)\(/, (m) => "Calls `" + m[2] + "` on `" + m[1] + "`."],
+  [/^(\w+(\[\])?)\s+(\w+);$/, (m) => "Declares a variable named `" + m[3] + "` for use in all the tests below."],
+];
+function flExplain(line) {
+  const t = line.trim();
+  for (const [re, f] of FL_EXPL) { const m = re.exec(t); if (m) { m.input = t; return f(m); } }
+  return "Read it left to right. Each name is either a variable you made or a function on the contract.";
+}
+/* split a contract body into its functions */
+function flBlocks(src, starterUser) {
+  const i = src.search(/contract\s+\w+\s+is\s+Test/);
+  const body = i >= 0 ? src.slice(i) : src;
+  const open = body.indexOf("{");
+  const out = [];
+  let d = 0, start = -1;
+  for (let k = open; k < body.length; k++) {
+    const ch = body[k];
+    if (d === 1 && start < 0) {
+      const rest = body.slice(k);
+      if (/^(function|receive|constructor)\b/.test(rest)) start = k;
+    }
+    if (ch === "{") d++;
+    else if (ch === "}") {
+      d--;
+      if (d === 1 && start >= 0) { out.push(body.slice(start, k + 1)); start = -1; }
+    }
+  }
+  return out.map((text) => {
+    const nm = (/^(?:function\s+(\w+)|(receive)|(constructor))/.exec(text) || []).slice(1).find(Boolean) || "function";
+    let goal = "";
+    const cm = starterUser && new RegExp("//\\s*" + nm + "\\([^)]*\\):\\s*(.+)").exec(starterUser);
+    if (cm) goal = cm[1].trim();
+    else goal = nm === "setUp" ? "Prepare the state every test needs" : nm === "receive" ? "Let this contract receive ETH" : "Write `" + nm + "`";
+    const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+    return { name: nm, goal, lines };
+  });
+}
+
 /* ---------------------------------------------------------------- the runner client */
 const FL = (() => {
   let api = null, worker = null, seq = 0, broken = "";
@@ -339,7 +410,31 @@ const FL = (() => {
       <details class="iv"><summary>What works here</summary><ul class="best"><li>Cheatcodes: <code>prank</code>, <code>startPrank</code>, <code>deal</code>, <code>warp</code>, <code>roll</code>, <code>store</code>, <code>load</code>, <code>etch</code>, <code>mockCall</code>, <code>expectRevert</code>, <code>expectEmit</code>, <code>expectCall</code>, <code>recordLogs</code>, <code>sign</code>, <code>addr</code>, <code>label</code>, <code>assume</code>, <code>snapshotState</code>.</li><li>From forge-std: <code>assertEq</code> and friends, <code>bound</code>, <code>makeAddr</code>, <code>hoax</code>, <code>console.log</code>, <code>stdError</code>, invariants with <code>targetContract</code>.</li><li>Not available: fork tests (they need a live RPC), <code>vm.ffi</code>, file and JSON cheatcodes, and importing other files. Put everything in one file.</li><li>Test names: <code>test...</code> runs once, <code>testFuzz...(uint256 x)</code> runs with random inputs, <code>invariant_...</code> runs random call sequences.</li></ul></details></div>`;
   }
 
+  function coachBlocks(c) {
+    if (c._cb) return c._cb;
+    if (c.foundry) { const sp = split(c); c._cb = flBlocks(sp.solUser, sp.user); }
+    else { const i = c.test.search(/contract\s+\w+\s+is\s+Test/); c._cb = flBlocks(c.test.slice(i), ""); }
+    return c._cb;
+  }
+  function coachHtml(c, st) {
+    const bl = coachBlocks(c), shown = (st && st.shown) || {};
+    let h = `<p class="note">Foundry tests are written in Solidity, not Python. Think of each test as a small function that sets something up, does one thing, and checks the result. Try each part yourself first. When you are stuck, reveal one line at a time and type it in.</p>`;
+    bl.forEach((b, i) => {
+      const n = shown[i] || 0, tot = b.lines.length;
+      h += `<div class="cblock"><div class="chead"><span class="cnum">${i + 1}</span><div><b>${e(b.goal.charAt(0).toUpperCase() + b.goal.slice(1))}</b><div class="cmeta">${n} of ${tot} lines shown</div></div></div>`;
+      if (n) h += `<ol class="clines">${b.lines.slice(0, n).map((l) => `<li><code class="cl">${e(l)}</code><span class="cx">${api.inline(flExplain(l))}</span></li>`).join("")}</ol>`;
+      h += n < tot ? `<button class="btn small" data-act="coach-next" data-b="${i}">${n ? "Show next line" : "I am stuck, show the first line"}</button>` : `<p class="note">That is the whole part. Type it into your editor, then move on.</p>`;
+      h += `</div>`;
+    });
+    return h;
+  }
+  function blankFor(c) {
+    const base = (c.solution || c.code || (c.lines ? c.lines.join("\n") : "")).replace(/^\s+/, "");
+    const nm = (/contract\s+(\w+)\s+is\s+Test/.exec(c.test) || [])[1] || "My";
+    return (/pragma solidity/.test(base) ? "" : FL_HEAD + 'import "forge-std/Test.sol";\n\n') + base + "\n\n" + "contract " + nm + " is Test {\n    // " + (c.testNote || "write your test here").replace(/`/g, "") + "\n\n}\n";
+  }
   return {
+    coachHtml, coachBlocks, blankFor,
     init(a) { api = a; },
     can: () => typeof Worker !== "undefined" && !broken,
     broken: () => broken,
