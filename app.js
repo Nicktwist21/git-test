@@ -84,10 +84,13 @@
     const str = (x, n) => (typeof x === "string" ? x.slice(0, n) : "");
     if (raw.lab && typeof raw.lab === "object") LAB.forEach((L) => {
       const e = raw.lab[L.id]; if (!e || typeof e !== "object") return;
-      const ck = L.steps.map((_, i) => !!(Array.isArray(e.ck) && e.ck[i] === true));
+      const cur = e.gv === 2;
+      const ck = L.steps.map((_, i) => cur && !!(Array.isArray(e.ck) && e.ck[i] === true));
+      const n = {};
+      if (cur && e.n && typeof e.n === "object") L.steps.forEach((_, i) => { const v = str(e.n[i], 800); if (v) n[i] = v; });
       const f = {};
       [["target", 300], ["command", 300], ["proves", 1200], ["stops", 1200], ["rule", 300], ["url", 200]].forEach((k) => { const v = str(e.f && e.f[k[0]], k[1]); if (v) f[k[0]] = v; });
-      if (ck.some(Boolean) || Object.keys(f).length) o.lab[L.id] = { ck, f };
+      if (ck.some(Boolean) || Object.keys(f).length || Object.keys(n).length) o.lab[L.id] = { ck, f, n, gv: 2 };
     });
     if (raw.acct && typeof raw.acct === "object") ACCT.forEach((w) => {
       const e = raw.acct[w.id]; if (!e || typeof e !== "object") return;
@@ -264,6 +267,7 @@
       const a = S.lab[id], b = inc.lab[id];
       if (!a) { S.lab[id] = b; n++; continue; }
       b.ck.forEach((v, i) => { if (v && !a.ck[i]) { a.ck[i] = true; n++; } });
+      a.n = a.n || {}; for (const k in (b.n || {})) if (!a.n[k]) a.n[k] = b.n[k];
       for (const k in b.f) if (!a.f[k]) { a.f[k] = b.f[k]; n++; }
     }
     for (const id in inc.acct) {
@@ -1061,7 +1065,7 @@
     save(); render();
   });
 
-  document.addEventListener("input", (e) => { if (e.target && e.target.dataset && (e.target.dataset.in || e.target.dataset.wb)) CAR.input(e.target); });
+  document.addEventListener("input", (e) => { if (e.target && e.target.dataset && (e.target.dataset.in || e.target.dataset.wb || e.target.dataset.gn)) CAR.input(e.target); });
   window.addEventListener("online", cloudSoon);
   cloudInit(0);
   /* second-copy restore: if localStorage came back empty or older than IndexedDB, merge IndexedDB in */

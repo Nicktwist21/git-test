@@ -3,7 +3,7 @@ function makeCareer(api) {
   const esc = api.esc, inline = api.inline, hl = api.hl, plural = api.plural;
   const S = () => api.S();
   const SUBS = [["ready", "Readiness"], ["lab", "Lab"], ["acct", "DeFi"], ["reports", "Reports"], ["jobs", "Jobs"]];
-  const M = { lab: null, acct: null, fnd: null, job: null, jobText: "", jobName: "", acctIn: {}, acctMsg: {}, acctHint: {}, ex: {}, wbf: {}, wbr: {}, wbTok: 0, fres: {}, plan: false, copied: "", why: false, savedMsg: "" };
+  const M = { lab: null, acct: null, fnd: null, job: null, jobText: "", jobName: "", acctIn: {}, acctMsg: {}, acctHint: {}, ex: {}, gs: {}, gr: {}, ev: {}, snap: {}, bh: {}, bv: {}, look: {}, noteEx: {}, wbf: {}, wbr: {}, wbTok: 0, fres: {}, plan: false, copied: "", why: false, savedMsg: "" };
   const pct = (x) => Math.round(x * 100);
   const bar = (x, cls) => `<div class="bar2 ${cls || ""}"><span style="width:${Math.max(0, Math.min(100, pct(x)))}%"></span></div>`;
   const hrs = (min) => (min >= 90 ? (min / 60).toFixed(min >= 600 ? 0 : 1) + " hours" : Math.round(min) + " minutes");
@@ -25,7 +25,7 @@ function makeCareer(api) {
     try { navigator.clipboard.writeText(text).then(done, fall); } catch (e) { fall(); }
   }
   const copyBtn = (key, label) => `<button class="btn small" data-act="c-copy" data-key="${key}">${M.copied === key ? "Copied" : label}</button>`;
-  function ensureLab(id) { const s = S(); const L = labBy(id); const e = s.lab[id] || (s.lab[id] = { ck: [], f: {} }); while (e.ck.length < L.steps.length) e.ck.push(false); return e; }
+  function ensureLab(id) { const s = S(); const L = labBy(id); const e = s.lab[id] || (s.lab[id] = { ck: [], f: {}, n: {}, gv: 2 }); if (!e.n) e.n = {}; e.gv = 2; while (e.ck.length < L.steps.length) e.ck.push(false); return e; }
   function ensureFnd(id) { const s = S(); return s.fnd[id] || (s.fnd[id] = { best: 0, runs: 0, draft: {}, last: null }); }
   function ensureAcct(id) { const s = S(); const w = acctBy(id); const e = s.acct[id] || (s.acct[id] = { r: [], n: [] }); while (e.r.length < w.q.length) { e.r.push(0); e.n.push(0); } return e; }
 
@@ -204,7 +204,8 @@ function makeCareer(api) {
     return { runs: g(/\[fuzz\][^\[]*runs\s*=\s*(\d+)/, 256), invRuns: +((/runs\s*=\s*(\d+)/.exec(inv[1]) || [0, 96])[1]), invDepth: +((/depth\s*=\s*(\d+)/.exec(inv[1]) || [0, 30])[1]) };
   };
   function wbProgress(id, m) { const o = M.wbr[id]; if (!o || !o.busy) return; o.busy = m; const b = document.querySelector("#wb-out .fr.busy"); if (b && b.lastChild) b.lastChild.textContent = m; }
-  function wbHtml(L) {
+  function wbHtml(L, mode) {
+    mode = mode || "full";
     const files = wbFiles(L), names = Object.keys(files), orig = wbOrig(L);
     const cur = names.includes(M.wbf[L.id]) ? M.wbf[L.id] : names[0];
     const changed = names.some((n) => files[n] !== orig[n]);
@@ -215,14 +216,14 @@ function makeCareer(api) {
       <div class="wpath"><code>${esc(cur)}</code></div>
       ${FL.kbarHtml("wb-ed")}
       <textarea id="wb-ed" class="fed" data-wb="${L.id}" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="none" rows="${Math.min(26, Math.max(12, files[cur].split("\n").length + 1))}">${esc(files[cur])}</textarea>
-      <div class="frow"><button class="btn primary" data-act="c-wb-run" ${busy ? "disabled" : ""}>Run tests</button>
+      <div class="frow">${mode === "view" ? "" : `<button class="btn primary" data-act="c-wb-run" ${busy ? "disabled" : ""}>Run tests</button>`}
       <button class="btn small" data-act="c-wb-reset" ${files[cur] === orig[cur] || !(cur in orig) ? "disabled" : ""}>Reset this file</button>
       ${cur in orig ? "" : `<button class="btn small" data-act="c-wb-del" data-f="${esc(cur)}">Delete this file</button>`}
       ${changed || names.length > L.files.length ? `<button class="btn small" data-act="c-wb-resetall">Reset all</button>` : ""}</div>
-      <div id="wb-out" aria-live="polite">${out ? (out.busy || out.error ? FL.gradeHtml(out) : FL.testsHtml(out.res)) : ""}</div>
-      <details class="iv"><summary>Add your own file</summary><p class="note">Paste your own contract or test. Files must start with <code>src/</code> or <code>test/</code> and end in <code>.sol</code>. Tests are picked up from every file.</p>
+      ${mode === "view" ? "" : `<div id="wb-out" aria-live="polite">${out ? (out.busy || out.error ? FL.gradeHtml(out) : FL.testsHtml(out.res)) : ""}</div>`}
+      ${mode !== "full" ? "" : `<details class="iv"><summary>Add your own file</summary><p class="note">Paste your own contract or test. Files must start with <code>src/</code> or <code>test/</code> and end in <code>.sol</code>. Tests are picked up from every file.</p>
       <input id="wb-new" class="fld one" placeholder="src/MyContract.sol" autocapitalize="none" autocorrect="off" spellcheck="false"><div class="frow"><button class="btn small" data-act="c-wb-add">Add file</button></div></details>
-      <details class="iv"><summary>Publish from your phone</summary><p class="note">The readiness check wants a public repo link. Copy the whole project, then on github.com create a repo, choose Add file, Create new file, type each path and paste the code.</p><div class="frow">${copyBtn("bundle:" + L.id, "Copy all files")}</div></details></div>`;
+      <details class="iv"><summary>Publish from your phone</summary><p class="note">The readiness check wants a public repo link. Copy the whole project, then on github.com create a repo, choose Add file, Create new file, type each path and paste the code.</p><div class="frow">${copyBtn("bundle:" + L.id, "Copy all files")}</div></details>`}</div>`;
   }
   const wbBundle = (L) => { const f = wbFiles(L); return Object.keys(f).map((n) => "// ===== " + n + " =====\n" + f[n]).join("\n\n"); };
   function wbRun(L) {
@@ -230,10 +231,164 @@ function makeCareer(api) {
     M.wbr[L.id] = { busy: "Starting the test runner" };
     api.render();
     FL.runner(wbFiles(L), wbOpts(L), (m) => { if (tok === M.wbTok) wbProgress(L.id, m); })
-      .then((r) => { if (tok === M.wbTok) { M.wbr[L.id] = { res: r }; api.render(); } })
+      .then((r) => { if (tok === M.wbTok) { M.wbr[L.id] = { res: r }; buildCheck(L, r); api.render(); } })
       .catch((e) => { if (tok === M.wbTok) { M.wbr[L.id] = { error: e.message }; api.render(); } });
   }
+  /* ---------- guided walkthrough ---------- */
+  const GD = (L) => LG.GUIDE[L.id];
+  const words = (t) => Model.words(t || "");
+  function stageIdx(L) {
+    const g = GD(L), e = ensureLab(L.id);
+    let i = M.gs[L.id];
+    if (i == null) { i = e.ck.findIndex((v) => !v); if (i < 0) i = g.stages.length - 1; M.gs[L.id] = i; if (g.stages[i].file && !M.wbf[L.id]) M.wbf[L.id] = g.stages[i].file; }
+    return Math.max(0, Math.min(g.stages.length - 1, i));
+  }
+  function setCk(L, i) { const e = ensureLab(L.id); if (!e.ck[i]) { e.ck[i] = true; api.touch(); } }
+  function restoreSnap(L) { const s = S(); if (M.snap[L.id]) { s.lw = s.lw || {}; if (Object.keys(M.snap[L.id]).length) s.lw[L.id] = M.snap[L.id]; else delete s.lw[L.id]; delete M.snap[L.id]; } }
+  function goStage(L, i) {
+    restoreSnap(L);
+    M.gs[L.id] = i;
+    const st = GD(L).stages[i];
+    if (st.file) M.wbf[L.id] = st.file;
+    M.wbr[L.id] = null;
+    window.scrollTo({ top: 0 });
+  }
+  function storeFiles(L, files) {
+    const s = S(), orig = wbOrig(L), mine = {};
+    for (const k in files) if (!(k in orig) || files[k] !== orig[k]) mine[k] = files[k];
+    s.lw = s.lw || {};
+    if (Object.keys(mine).length) s.lw[L.id] = mine; else delete s.lw[L.id];
+  }
+  function buildCheck(L, res) {
+    const i = stageIdx(L), st = GD(L).stages[i];
+    if (!st || st.kind !== "build") return;
+    const files = wbFiles(L), orig = wbOrig(L), key = L.id + ":" + i;
+    const txt = LG.newText(orig[st.edit.file] || "", files[st.edit.file] || "");
+    const missing = st.need.filter((n) => !n[0].test(txt)).map((n) => n[1]);
+    const ok = !missing.length && LG.evalExpect(st.expect, res);
+    M.bv[key] = { ok, missing, failed: res.ok && res.tests.some((t) => t.status === "fail" && !(st.expect.some((c) => c.sub && c.state === "fail" && (t.suite + "." + t.name).includes(c.sub)))) };
+    if (ok) setCk(L, i);
+  }
+  function expRun(L, j) {
+    const s = S(), i = stageIdx(L), st = GD(L).stages[i], x = st.exps[j], key = L.id + ":" + i + ":" + j;
+    if (M.snap[L.id] == null) M.snap[L.id] = JSON.parse(JSON.stringify((s.lw && s.lw[L.id]) || {}));
+    const orig = wbOrig(L), files = LG.applyEdits(orig, M.snap[L.id], x.edits);
+    if (!files) { M.gr[key] = { error: "That part of the file was changed, so the edit cannot be applied. Tap Reset all in the workbench and try again." }; api.render(); return; }
+    storeFiles(L, files);
+    M.gr[key] = { busy: "Starting the test runner" };
+    const tok = ++M.wbTok;
+    api.render();
+    FL.runner(files, { ...wbOpts(L), ...(x.opts || {}) }, (m) => { if (tok === M.wbTok && M.gr[key] && M.gr[key].busy) { M.gr[key].busy = m; const b = document.querySelector(".exp .fr.busy"); if (b && b.lastChild) b.lastChild.textContent = m; } })
+      .then((r) => {
+        if (tok !== M.wbTok) return;
+        const ok = LG.evalExpect(x.expect, r);
+        M.gr[key] = { res: r, ok };
+        if (ok) { M.ev[key] = true; if (st.exps.every((_, k) => M.ev[L.id + ":" + i + ":" + k])) setCk(L, i); }
+        api.render();
+      })
+      .catch((e) => { if (tok === M.wbTok) { M.gr[key] = { error: e.message }; api.render(); } });
+  }
+  function readmeBlock(L, f) {
+    const field = (k, label, rows, ph, ex) => `<label class="label" for="lf-${k}">${label}</label>${ex ? `<button class="link" data-act="c-ex" data-key="${L.id}:${k}">${M.ex[L.id + ":" + k] ? "Hide example" : "Show an example"}</button>${M.ex[L.id + ":" + k] ? `<p class="exbox">${esc(ex)}</p>` : ""}` : ""}<textarea id="lf-${k}" class="fld" rows="${rows}" data-in="lab:${L.id}:${k}" placeholder="${esc(ph)}">${esc(f[k] || "")}</textarea>`;
+    return `${field("target", "Target and pinned version", 2, L.id === "L5" ? "Name of the incident or challenge, commit abc1234, block 20000000" : "Name of the project, commit abc1234 (the code from GitHub)")}
+      <label class="label" for="lf-command">The command that runs it</label><textarea id="lf-command" class="fld" rows="2" data-in="lab:${L.id}:command" spellcheck="false" placeholder="${esc(L.command)}">${esc(f.command || "")}</textarea><div class="frow"><button class="link" data-act="c-lab-cmd">Use the suggested command</button></div>
+      ${field("proves", "What the test establishes", 4, "Concrete and with numbers. At least 20 words.", L.proveEx)}
+      ${field("stops", "Where the assumptions stop", 4, "What the test assumes and what it does not cover. At least 20 words.", L.stopEx)}
+      ${L.defi ? field("rule", "The accounting rule it protects", 2, "An inequality, such as total owed <= pool balance", L.rule) : ""}
+      <div id="lab-live">${labLive(L)}</div>`;
+  }
+  function stageBody(L, st, i, e) {
+    const key = L.id + ":" + i, s = S();
+    if (st.kind === "exps") {
+      const cards = st.exps.map((x, j) => {
+        const k = key + ":" + j, r = M.gr[k], busy = r && r.busy;
+        const diff = x.edits.length ? `<details class="iv"><summary>What this changes</summary>${x.edits.map((d) => `<pre class="code ro diff"><span class="dm">${esc(d.file)}</span>\n<span class="dd">- ${esc(d.find.trim())}</span>\n<span class="da">+ ${esc(d.replace.trim() || "(removed)")}</span></pre>`).join("")}</details>` : "";
+        let out = "";
+        if (r && r.busy) out = FL.gradeHtml({ busy: r.busy });
+        else if (r && r.error) out = FL.gradeHtml({ error: r.error });
+        else if (r) out = `<div class="verdict ${r.ok ? "good" : "warn"}"><b>${r.ok ? "As expected." : "Not what we expected."}</b> ${esc(r.ok ? x.ok : x.bad)}</div>${r.ok ? `<p class="learn">${inline(x.learn)}</p>` : ""}${FL.testsHtml(r.res)}`;
+        return `<div class="exp ${M.ev[k] ? "done" : ""}"><div class="expl"><span class="en">${j + 1}</span><b>${esc(x.label)}</b></div>${diff}
+          <div class="frow"><button class="btn small primary" data-act="c-g-exp" data-j="${j}" ${busy ? "disabled" : ""}>${x.edits.length ? "Make this change and run" : "Run the tests"}</button>${x.edits.length && r && !busy && M.snap[L.id] ? `<button class="btn small" data-act="c-g-undo">Undo the change</button>` : ""}</div>${out}</div>`;
+      }).join("");
+      return `${cards}<details class="iv"><summary>See the files</summary>${wbHtml(L, "view")}</details>`;
+    }
+    if (st.kind === "look") {
+      const qs = st.look.map((q, j) => { const k = key + ":" + j, on = M.look[k]; return `<div class="lq ${on ? "on" : ""}"><p class="lqq"><span class="en">${j + 1}</span>${inline(q.q)}</p>${on ? `<p class="lqa">${inline(q.a)}</p>` : `<button class="btn small" data-act="c-g-look" data-j="${j}">Show the answer</button>`}</div>`; }).join("");
+      return `${qs}<p class="note">Try to answer before you tap. Open the file below and look for it.</p><details class="iv" ${st.file ? "open" : ""}><summary>The code</summary>${wbHtml(L, "view")}</details>`;
+    }
+    if (st.kind === "note") {
+      const v = (e.n && e.n[i]) || "", n = words(v);
+      return `<label class="label" for="gn">Your answer <span class="wc" id="gn-wc">${n} of ${st.min} words</span></label><textarea id="gn" class="fld" rows="5" data-gn="${L.id}:${i}" placeholder="Write it in your own words">${esc(v)}</textarea>
+        <div class="frow"><button class="link" data-act="c-g-ex" data-i="${i}">${M.noteEx[key] ? "Hide the example" : "Show an example answer"}</button></div>${M.noteEx[key] ? `<p class="exbox">${esc(st.example)}</p>` : ""}`;
+    }
+    if (st.kind === "build") {
+      const nh = M.bh[key] || 0, bv = M.bv[key], r = M.wbr[L.id];
+      const hints = st.hints.slice(0, nh).map((h, j) => `<li><span class="hn">Hint ${j + 1}</span>${inline(h)}</li>`).join("");
+      let verdict = "";
+      if (bv && r && !r.busy) verdict = bv.ok ? `<div class="verdict good"><b>Done.</b> Your test passes and the whole suite is still green.</div>` : `<div class="verdict warn"><b>Not yet.</b> ${bv.missing.length ? "Your test is missing: " + bv.missing.map(esc).join(", ") + ". " : ""}${bv.failed ? "A test is failing. Read the message under it and fix it." : ""}</div>`;
+      return `<div class="frow"><button class="btn small primary" data-act="c-g-start">Insert the starting point</button></div>
+        ${nh ? `<ol class="hints">${hints}</ol>` : ""}<div class="frow">${nh < st.hints.length ? `<button class="btn small" data-act="c-g-hint">${nh ? "Show the next hint" : "I am stuck, show a hint"}</button>` : `<button class="btn small" data-act="c-g-answer">Show me the full answer</button>`}</div>
+        ${wbHtml(L, "edit")}${verdict}<p class="note">Write the test, then tap Run tests. This stage is done when your test passes.</p>`;
+    }
+    if (st.kind === "manual") {
+      return `${st.do ? `<ol class="steps">${st.do.map((d) => `<li>${inline(d)}</li>`).join("")}</ol>` : ""}
+        ${st.acct ? `<div class="frow">${goBtn("acct", st.acct, "Open the walkthrough", "primary")}</div>` : ""}
+        ${st.file && L.id !== "L5" ? `<details class="iv" ${L.id === "L6" ? "open" : ""}><summary>The files</summary>${wbHtml(L, L.id === "L6" ? "full" : "view")}</details>` : ""}
+        <div class="frow"><button class="btn primary" data-act="c-g-done" ${e.ck[i] ? "disabled" : ""}>${e.ck[i] ? "Done" : esc(st.button)}</button></div>`;
+    }
+    if (st.kind === "publish") {
+      const f = wbFiles(L), names = Object.keys(f);
+      const rows = names.map((n) => `<div class="prow"><code>${esc(n)}</code>${copyBtn("pf:" + L.id + ":" + n, "Copy")}</div>`).join("");
+      const url = Model.labState(s, L).url;
+      return `<ol class="steps">${st.steps.map((x) => `<li>${inline(x)}</li>`).join("")}</ol><div class="label">Files to create</div><div class="plist">${rows}</div>
+        <label class="label" for="lf-url">Public repo link</label><input id="lf-url" class="fld one" type="url" inputmode="url" data-in="lab:${L.id}:url" placeholder="https://github.com/you/${L.id === "L1" ? "reentrancy-lab" : "your-repo"}" value="${esc(e.f.url || "")}" spellcheck="false" autocomplete="off">
+        <p class="note" id="url-live">${url ? "Link looks right." : "Paste the full address starting with https://github.com/."}</p>`;
+    }
+    if (st.kind === "readme") return `${readmeBlock(L, e.f)}<div class="frow">${copyBtn("readme:" + L.id, "Copy the README text")}</div><p class="note">Add it to your GitHub repo as a file named <code>README.md</code>.</p>`;
+    if (st.kind === "finish") {
+      const ls = Model.labState(s, L), ok = ls.readmeR === 1 && ls.url;
+      return `<ul class="gates"><li class="${ls.readmeR === 1 ? "ok" : "no"}"><span class="gmark">${ls.readmeR === 1 ? "✓" : "✗"}</span><div class="gbody"><b>README checks</b><span>${ls.okN} of ${ls.keys.length} pass</span></div></li>
+        <li class="${ls.url ? "ok" : "no"}"><span class="gmark">${ls.url ? "✓" : "✗"}</span><div class="gbody"><b>Public repo link</b><span>${ls.url ? "added" : "missing"}</span></div></li></ul>
+        <div class="frow"><button class="btn primary" data-act="c-g-done" ${!ok || e.ck[i] ? "disabled" : ""}>${e.ck[i] ? "Project finished" : "Finish the project"}</button></div>
+        ${ls.shipped ? `<div class="verdict good"><b>Shipped.</b> This project now counts toward your readiness.</div>` : ""}
+        <details class="iv"><summary>Stretch goals</summary>${list2(L.stretch)}</details><details class="iv"><summary>Interview questions this project prepares you for</summary>${list2(L.interview)}</details>
+        ${L.id !== "L5" ? `<details class="iv"><summary>Using your own computer instead</summary><ol class="steps">${LAB_SETUP.map((x) => `<li>${inline(x)}</li>`).join("")}</ol><p class="note">Command: <code>${esc(L.command)}</code></p></details>` : ""}`;
+    }
+    return "";
+  }
+  function stageDone(L, i) {
+    const e = ensureLab(L.id), st = GD(L).stages[i];
+    if (!e.ck[i]) {
+      const ls = Model.labState(S(), L);
+      if (st.kind === "publish" && ls.url) setCk(L, i);
+      if (st.kind === "readme" && ls.readmeR === 1) setCk(L, i);
+    }
+    return !!e.ck[i];
+  }
+  function renderGuided(L) {
+    const s = S(), e = ensureLab(L.id), g = GD(L), N = g.stages.length, i = stageIdx(L), st = g.stages[i];
+    const done = (k) => stageDone(L, k);
+    const dn = g.stages.filter((_, k) => done(k)).length;
+    const dots = g.stages.map((x, k) => `<button class="sdot ${k === i ? "cur" : ""} ${done(k) ? "on" : ""}" data-act="c-g-go" data-i="${k}" aria-label="Stage ${k + 1}: ${esc(x.t)}${done(k) ? ", done" : ""}" aria-current="${k === i}">${done(k) ? "✓" : k + 1}</button>`).join("");
+    const ok = done(i);
+    return `<div class="frow"><button class="btn small" data-act="c-lab-back">All projects</button></div>
+      <h2>${esc(L.id)}. ${esc(L.title)}</h2>
+      <div class="meta"><span class="tag">${esc(L.level)}</span><span class="tag">${esc(L.hours)} hours</span>${L.defi ? `<span class="tag sec-tag">DeFi</span>` : ""}${L.flags.map((x) => `<span class="tag f-tag">${esc(x)}</span>`).join("")}</div>
+      <details class="iv about"><summary>About this project</summary><div class="concept"><span class="clabel">Target</span><p>${inline(L.target)}</p></div><div class="concept"><span class="clabel">Why it matters for hiring</span><p>${inline(L.why)}</p></div>${L.safety ? `<div class="real"><span class="rl">Safety</span>${inline(L.safety)}</div>` : ""}</details>
+      <div class="gprog"><div class="gtop"><b>Stage ${i + 1} of ${N}</b><span>${dn} done</span></div>${bar(dn / N)}<div class="sdots">${dots}</div></div>
+      <article class="stage-card"><h3 class="h3">${i + 1}. ${esc(st.t)}</h3>
+        ${st.say.map((p) => `<p class="say">${inline(p)}</p>`).join("")}
+        ${stageBody(L, st, i, e)}
+        <div class="gnav"><button class="btn" data-act="c-g-back" ${i === 0 ? "disabled" : ""}>Back</button>
+        ${i < N - 1 ? `<button class="btn primary" id="g-next" data-act="c-g-next" ${ok ? "" : "disabled"}>Next stage</button>` : ""}</div>
+        ${i < N - 1 && !ok ? `<div class="frow"><button class="link" data-act="c-g-skip">Skip this stage for now</button></div>` : ""}
+      </article>`;
+  }
   function renderLabDetail(L) {
+    if (GD(L)) return renderGuided(L);
+    return renderLabDetailOld(L);
+  }
+  function renderLabDetailOld(L) {
     const s = S(), e = ensureLab(L.id), f = e.f;
     const pre = L.prereq.map((id) => `<button class="mini ${s.status[id] || ""}" data-act="go" data-id="${id}" title="${esc(cBy(id).title)}">${id}</button>`).join("");
     const ac = L.acct.map((id) => `<button class="mini ${Model.acctScore(s, id) >= 0.8 ? "solved" : ""}" data-act="c-go" data-t="acct" data-id="${id}" title="${esc(acctBy(id).title)}">${id}</button>`).join("");
@@ -429,6 +584,7 @@ function makeCareer(api) {
     else if (a === "c-copy") {
       const key = el.dataset.key; let text = "";
       if (key.startsWith("readme:")) { const L = labBy(key.slice(7)); text = Model.labReadme(L, ensureLab(L.id).f); }
+      else if (key.startsWith("pf:")) { const [, id, ...rest] = key.split(":"); text = wbFiles(labBy(id))[rest.join(":")]; }
       else if (key.startsWith("bundle:")) text = wbBundle(labBy(key.slice(7)));
       else if (key.startsWith("file:")) { const [, id, name] = key.split(":"); const L = labBy(id); text = LABFILES[L.files.find((x) => x.name === name).key]; }
       else if (key.startsWith("cmd:")) text = labBy(key.slice(4)).command;
@@ -436,7 +592,25 @@ function makeCareer(api) {
       copyText(text, key); return "noRender";
     }
     /* lab */
-    else if (a === "c-lab-open") { M.lab = el.dataset.id; ensureLab(M.lab); window.scrollTo({ top: 0 }); }
+    else if (a === "c-lab-open") { M.lab = el.dataset.id; ensureLab(M.lab); delete M.gs[M.lab]; M.wbr[M.lab] = null; window.scrollTo({ top: 0 }); }
+    else if (a === "c-g-go") { goStage(labBy(M.lab), +el.dataset.i); }
+    else if (a === "c-g-next") { const L = labBy(M.lab); goStage(L, Math.min(GD(L).stages.length - 1, stageIdx(L) + 1)); }
+    else if (a === "c-g-skip") { const L = labBy(M.lab); goStage(L, Math.min(GD(L).stages.length - 1, stageIdx(L) + 1)); }
+    else if (a === "c-g-back") { const L = labBy(M.lab); goStage(L, Math.max(0, stageIdx(L) - 1)); }
+    else if (a === "c-g-done") { const L = labBy(M.lab); setCk(L, stageIdx(L)); }
+    else if (a === "c-g-look") { const L = labBy(M.lab), i = stageIdx(L), st = GD(L).stages[i]; M.look[L.id + ":" + i + ":" + el.dataset.j] = true; if (st.look.every((_, j) => M.look[L.id + ":" + i + ":" + j])) setCk(L, i); }
+    else if (a === "c-g-ex") { const L = labBy(M.lab), k = L.id + ":" + el.dataset.i; M.noteEx[k] = !M.noteEx[k]; }
+    else if (a === "c-g-hint") { const L = labBy(M.lab), k = L.id + ":" + stageIdx(L); M.bh[k] = (M.bh[k] || 0) + 1; }
+    else if (a === "c-g-start" || a === "c-g-answer") {
+      const L = labBy(M.lab), st = GD(L).stages[stageIdx(L)], ed = st.edit, files = wbFiles(L);
+      if (!(ed.file in files)) return;
+      let t = files[ed.file];
+      if (a === "c-g-answer" && t.includes(ed.start)) t = t.replace(ed.start, () => ed.answer);
+      else if (!t.includes(ed.start) && !t.includes(ed.answer) && t.includes(ed.find)) t = t.replace(ed.find, () => ed.find + (a === "c-g-answer" ? ed.answer : ed.start));
+      files[ed.file] = t; storeFiles(L, files); M.wbf[L.id] = ed.file; M.wbr[L.id] = null; api.touch();
+    }
+    else if (a === "c-g-exp") { expRun(labBy(M.lab), +el.dataset.j); return "noRender"; }
+    else if (a === "c-g-undo") { restoreSnap(labBy(M.lab)); api.touch(); }
     else if (a === "c-wb-file") { M.wbf[M.lab] = el.dataset.f; }
     else if (a === "c-wb-run") { wbRun(labBy(M.lab)); return "noRender"; }
     else if (a === "c-wb-reset") { const L = labBy(M.lab), n = M.wbf[M.lab]; if (s.lw && s.lw[L.id]) { delete s.lw[L.id][n]; api.touch(); } }
@@ -503,11 +677,21 @@ function makeCareer(api) {
       s.lw = s.lw || {}; (s.lw[L.id] = s.lw[L.id] || {})[n] = el.value.slice(0, 30000);
       api.saveSoon(); return true;
     }
+    if (el.dataset.gn) {
+      const [id, ix] = el.dataset.gn.split(":"), L = labBy(id), i = +ix, st = GD(L).stages[i], e = ensureLab(id);
+      e.n[i] = el.value.slice(0, 800);
+      const n = words(el.value); if (n >= st.min) setCk(L, i);
+      const wc = document.getElementById("gn-wc"); if (wc) wc.textContent = n + " of " + st.min + " words";
+      const nx = document.getElementById("g-next"); if (nx) nx.disabled = !e.ck[i];
+      api.saveSoon(); return true;
+    }
     const spec = el.dataset.in; if (!spec) return false;
     const p = spec.split(":");
     if (p[0] === "lab") {
       const e = ensureLab(p[1]); e.f[p[2]] = el.value.slice(0, p[2] === "proves" || p[2] === "stops" ? 1200 : 300);
       const live = document.getElementById("lab-live"); if (live) live.innerHTML = labLive(labBy(p[1]));
+      const ul = document.getElementById("url-live"); if (ul) ul.textContent = Model.labState(s, labBy(p[1])).url ? "Link looks right." : "Paste the full address starting with https://github.com/.";
+      if (GD(labBy(p[1]))) { const L2 = labBy(p[1]); const ix = stageIdx(L2); stageDone(L2, ix); const nx = document.getElementById("g-next"); if (nx) nx.disabled = !ensureLab(p[1]).ck[ix]; }
     } else if (p[0] === "fnd") {
       const e = ensureFnd(p[1]); e.draft[p[2]] = el.value.slice(0, 1800);
       const wc = document.getElementById("wc-" + p[2]); if (wc) wc.textContent = Model.words(el.value) + " words";

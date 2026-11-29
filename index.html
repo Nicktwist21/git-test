@@ -564,6 +564,38 @@ code.cl { display: block; font: 400 13px/1.5 var(--mono); background: var(--code
 .wtab { flex: none; padding: 9px 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--code-bg); color: inherit; font: 500 13px var(--mono); }
 .wtab.on { border-color: var(--accent, #5eead4); }
 .wpath { font-size: 12px; opacity: .7; margin-bottom: 6px; }
+
+.gprog { margin: 14px 0; }
+.gtop { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; }
+.gtop span { opacity: .7; }
+.sdots { display: flex; gap: 6px; overflow-x: auto; padding: 10px 2px 4px; scrollbar-width: none; }
+.sdots::-webkit-scrollbar { display: none; }
+.sdot { flex: none; width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--line); background: var(--code-bg); color: inherit; font: 600 13px var(--mono); }
+.sdot.on { background: var(--ok-bg); color: var(--ok); border-color: transparent; }
+.sdot.cur { outline: 2px solid var(--accent, #5eead4); outline-offset: 1px; }
+.stage-card { border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin: 8px 0 20px; background: var(--bg); }
+.stage-card .h3 { margin-top: 0; }
+p.say { max-width: 68ch; line-height: 1.6; }
+.exp { border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.exp.done { border-color: var(--ok); }
+.expl, .lqq { display: flex; gap: 10px; align-items: flex-start; }
+.en { flex: none; width: 22px; height: 22px; border-radius: 6px; background: var(--code-bg); font: 600 12px/22px var(--mono); text-align: center; }
+.lq { border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin: 10px 0; }
+.lq.on { border-color: var(--ok); }
+.lqq { margin: 0 0 8px; font-weight: 500; }
+.lqa { margin: 8px 0 0; padding: 10px 12px; background: var(--ok-bg); border-radius: 8px; line-height: 1.55; }
+.verdict { margin-top: 10px; padding: 10px 12px; border-radius: 10px; line-height: 1.5; }
+.verdict.good { background: var(--ok-bg); color: var(--ok); }
+.verdict.warn { background: var(--bad-bg); color: var(--bad); }
+p.learn { line-height: 1.6; margin: 10px 0; }
+pre.diff { font-size: 12px; margin: 6px 0; }
+.diff .dm { opacity: .6; } .diff .dd { color: var(--bad); } .diff .da { color: var(--ok); }
+.gnav { display: flex; gap: 10px; margin-top: 16px; }
+.gnav .btn { flex: 1; min-height: 46px; }
+.plist { display: grid; gap: 8px; margin: 8px 0; }
+.prow { display: flex; justify-content: space-between; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.prow code { overflow-wrap: anywhere; font-size: 13px; }
+details.about { margin: 10px 0; }
 </style>
 </head>
 <body>
@@ -603,6 +635,7 @@ code.cl { display: block; font: 400 13px/1.5 var(--mono); background: var(--code
 <script src="labfiles.js"></script>
 <script src="career.js"></script>
 <script src="career2.js"></script>
+<script src="labguide.js"></script>
 <script src="model.js"></script>
 <script src="career-ui.js"></script>
 <script src="app.js"></script>
