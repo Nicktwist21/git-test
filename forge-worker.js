@@ -2,7 +2,7 @@
 let solc = null;
 function load() {
   if (solc) return;
-  importScripts("soljson.js", "forge-engine.js");
+  importScripts("soljson.js", "forge-engine.js?v=12");
   const cw = Module.cwrap("solidity_compile", "string", ["string", "number", "number"]);
   solc = (inp) => cw(inp, 0, 0);
 }

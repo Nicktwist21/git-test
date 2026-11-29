@@ -221,7 +221,7 @@ const FL = (() => {
   function failAll(msg) { pending.forEach((p) => p.rej(new Error(msg))); pending.clear(); }
   function ensureWorker() {
     if (worker) return worker;
-    worker = new Worker("forge-worker.js");
+    worker = new Worker("forge-worker.js?v=12");
     worker.onmessage = (e) => {
       const d = e.data, p = pending.get(d.id);
       if (!p) return;
