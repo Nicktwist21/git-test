@@ -218,6 +218,15 @@ const LG = (() => {
     ] },
   };
 
+  /* every buildable lab starts by writing the project yourself, piece by piece */
+  const WRITE = {
+    L1: ["Build the vault, the attacker and the tests yourself.", "You write a vulnerable vault, a fixed vault, an attacker and three tests, one small piece at a time."],
+    L2: ["Build the share vault and its tests yourself.", "You write a naive vault, a safer vault, and the tests that prove the inflation attack and the fix."],
+    L3: ["Build the lending pool, the handler and the invariants yourself.", "You write a small lending pool, a handler that makes random valid calls, and the rules that must always hold."],
+    L4: ["Build the price pool, both oracles and the attack test yourself.", "You write a pool with a spot price, a lender that trusts it, a safer lender that uses a time average, and the tests."],
+    L6: ["Build the prediction market pool and its invariant suite yourself.", "You write a betting pool, a handler for it, and the three money rules that must hold after every call."],
+  };
+  for (const id in WRITE) if (GUIDE[id]) GUIDE[id].stages.unshift({ kind: "write", t: "Build the project yourself", file: GUIDE[id].stages[0].file, say: [WRITE[id][0], WRITE[id][1] + " Each piece is small. Type it, tap Check my code, and the app locks it in. If you are stuck, the hint button shows a plan and then the code one line at a time."] });
   /* make the lab's own step list match the guide, so progress is counted per stage */
   if (typeof LAB !== "undefined") LAB.forEach((L) => { const g = GUIDE[L.id]; if (g) L.steps = g.stages.map((s) => ({ t: s.t, d: (s.say && s.say[0]) || "" })); });
   /* the lines you added: lines that were not in the original file, comments removed */

@@ -9,7 +9,7 @@
   const DAILY_GOAL = 3;
 
   const today = () => { const d = new Date(); return Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000); };
-  const fresh = () => ({ v: 4, status: {}, hints: {}, drafts: {}, lw: {}, sbx: "", cid: "1.1", view: "today", sr: {}, act: {}, notes: {}, cal: [], arena: {}, ad: null, weak: {},
+  const fresh = () => ({ v: 4, status: {}, hints: {}, drafts: {}, lw: {}, lb: {}, sbx: "", cid: "1.1", view: "today", sr: {}, act: {}, notes: {}, cal: [], arena: {}, ad: null, weak: {},
     lab: {}, acct: {}, fnd: {}, jobs: [], role: "engineer", csub: "ready", mpd: 45, dpw: 5, hist: [], bk: 0, t: 0, rs: 0 });
   let S = fresh();
   const mem = { sel: {}, wrong: {}, res: {}, conf: {}, rdraft: {}, confirm: false, msg: null, backup: false, note: "", copied: "", stored: true,
@@ -54,6 +54,11 @@
       for (const k in e) if (/^(src|test)\/[\w.\-\/]{1,50}\.sol$/.test(k) && !k.includes("..") && typeof e[k] === "string" && e[k].length < 30000 && n++ < 8) m[k] = e[k];
       if (Object.keys(m).length) o.lw[L.id] = m;
     });
+    if (raw.lb && typeof raw.lb === "object") LAB.forEach((L) => {
+      const e = raw.lb[L.id]; if (!e || typeof e !== "object") return;
+      const n = Math.max(0, Math.min(40, Math.floor(+e.n) || 0)), d = typeof e.d === "string" ? e.d.slice(0, 6000) : "";
+      if (n || d) o.lb[L.id] = { n, d };
+    });
     if (typeof raw.sbx === "string" && raw.sbx.length < 60000) o.sbx = raw.sbx;
     if (byId[raw.cid]) o.cid = raw.cid;
     if (VIEWS.includes(raw.view)) o.view = raw.view;
@@ -84,13 +89,13 @@
     const str = (x, n) => (typeof x === "string" ? x.slice(0, n) : "");
     if (raw.lab && typeof raw.lab === "object") LAB.forEach((L) => {
       const e = raw.lab[L.id]; if (!e || typeof e !== "object") return;
-      const cur = e.gv === 2;
+      const cur = e.gv === 3;
       const ck = L.steps.map((_, i) => cur && !!(Array.isArray(e.ck) && e.ck[i] === true));
       const n = {};
       if (cur && e.n && typeof e.n === "object") L.steps.forEach((_, i) => { const v = str(e.n[i], 800); if (v) n[i] = v; });
       const f = {};
       [["target", 300], ["command", 300], ["proves", 1200], ["stops", 1200], ["rule", 300], ["url", 200]].forEach((k) => { const v = str(e.f && e.f[k[0]], k[1]); if (v) f[k[0]] = v; });
-      if (ck.some(Boolean) || Object.keys(f).length || Object.keys(n).length) o.lab[L.id] = { ck, f, n, gv: 2 };
+      if (ck.some(Boolean) || Object.keys(f).length || Object.keys(n).length) o.lab[L.id] = { ck, f, n, gv: 3 };
     });
     if (raw.acct && typeof raw.acct === "object") ACCT.forEach((w) => {
       const e = raw.acct[w.id]; if (!e || typeof e !== "object") return;
@@ -257,6 +262,7 @@
     for (const id in inc.drafts) if (S.drafts[id] == null) S.drafts[id] = inc.drafts[id];
     if (!S.sbx && inc.sbx) S.sbx = inc.sbx;
     for (const id in inc.lw) if (!S.lw[id]) S.lw[id] = inc.lw[id];
+    for (const id in inc.lb) if (!S.lb[id] || inc.lb[id].n > S.lb[id].n) S.lb[id] = inc.lb[id];
     for (const id in inc.sr) { if (!S.sr[id]) { S.sr[id] = inc.sr[id]; n++; } else if (inc.sr[id].box > S.sr[id].box) { S.sr[id] = inc.sr[id]; } }
     for (const d in inc.act) S.act[d] = Math.max(S.act[d] || 0, inc.act[d]);
     for (const id in inc.notes) if (!S.notes[id]) { S.notes[id] = inc.notes[id]; n++; }

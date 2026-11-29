@@ -3,7 +3,7 @@ function makeCareer(api) {
   const esc = api.esc, inline = api.inline, hl = api.hl, plural = api.plural;
   const S = () => api.S();
   const SUBS = [["ready", "Readiness"], ["lab", "Lab"], ["acct", "DeFi"], ["reports", "Reports"], ["jobs", "Jobs"]];
-  const M = { lab: null, acct: null, fnd: null, job: null, jobText: "", jobName: "", acctIn: {}, acctMsg: {}, acctHint: {}, ex: {}, gs: {}, gr: {}, ev: {}, snap: {}, bh: {}, bv: {}, look: {}, noteEx: {}, wbf: {}, wbr: {}, wbTok: 0, fres: {}, plan: false, copied: "", why: false, savedMsg: "" };
+  const M = { lab: null, acct: null, fnd: null, job: null, jobText: "", jobName: "", acctIn: {}, acctMsg: {}, acctHint: {}, ex: {}, gs: {}, gr: {}, ev: {}, snap: {}, bh: {}, bv: {}, look: {}, noteEx: {}, lbh: {}, lbr: {}, lbmsg: {}, lbTok: 0, wbf: {}, wbr: {}, wbTok: 0, fres: {}, plan: false, copied: "", why: false, savedMsg: "" };
   const pct = (x) => Math.round(x * 100);
   const bar = (x, cls) => `<div class="bar2 ${cls || ""}"><span style="width:${Math.max(0, Math.min(100, pct(x)))}%"></span></div>`;
   const hrs = (min) => (min >= 90 ? (min / 60).toFixed(min >= 600 ? 0 : 1) + " hours" : Math.round(min) + " minutes");
@@ -25,7 +25,7 @@ function makeCareer(api) {
     try { navigator.clipboard.writeText(text).then(done, fall); } catch (e) { fall(); }
   }
   const copyBtn = (key, label) => `<button class="btn small" data-act="c-copy" data-key="${key}">${M.copied === key ? "Copied" : label}</button>`;
-  function ensureLab(id) { const s = S(); const L = labBy(id); const e = s.lab[id] || (s.lab[id] = { ck: [], f: {}, n: {}, gv: 2 }); if (!e.n) e.n = {}; e.gv = 2; while (e.ck.length < L.steps.length) e.ck.push(false); return e; }
+  function ensureLab(id) { const s = S(); const L = labBy(id); const e = s.lab[id] || (s.lab[id] = { ck: [], f: {}, n: {}, gv: 3 }); if (!e.n) e.n = {}; e.gv = 3; while (e.ck.length < L.steps.length) e.ck.push(false); return e; }
   function ensureFnd(id) { const s = S(); return s.fnd[id] || (s.fnd[id] = { best: 0, runs: 0, draft: {}, last: null }); }
   function ensureAcct(id) { const s = S(); const w = acctBy(id); const e = s.acct[id] || (s.acct[id] = { r: [], n: [] }); while (e.r.length < w.q.length) { e.r.push(0); e.n.push(0); } return e; }
 
@@ -297,7 +297,62 @@ function makeCareer(api) {
       ${L.defi ? field("rule", "The accounting rule it protects", 2, "An inequality, such as total owed <= pool balance", L.rule) : ""}
       <div id="lab-live">${labLive(L)}</div>`;
   }
+
+  /* ---------- build it: write the project piece by piece ---------- */
+  function lbState(L) { const s = S(); s.lb = s.lb || {}; return s.lb[L.id] || (s.lb[L.id] = { n: 0, d: "" }); }
+  function lbCommit(L, how) {
+    const bl = LB.blocks(L), ls = lbState(L), b = bl[ls.n];
+    ls.n++; ls.d = "";
+    M.lbmsg[L.id] = how === "fill" ? "Filled in: " + b.t + ". Read it again later until you could write it yourself." : "Locked in: " + b.t + ". It passed, so the reference version is saved to keep every later stage in sync.";
+    const i = GD(L).stages.findIndex((x) => x.kind === "write");
+    if (ls.n >= bl.length && i >= 0) setCk(L, i);
+    api.touch();
+  }
+  function lbCheck(L) {
+    const bl = LB.blocks(L), ls = lbState(L), b = bl[ls.n], key = L.id + ":" + ls.n;
+    const ta = document.getElementById("lb-ed"); if (ta) ls.d = ta.value.slice(0, 6000);
+    const m = LB.match(b, ls.d);
+    if (!m.ok) { M.lbr[key] = { m }; api.render(); return; }
+    const tok = ++M.lbTok;
+    M.lbr[key] = { busy: "Checking that it compiles" };
+    api.render();
+    FL.runner(LB.assemble(L, ls.n, ls.d), { runs: 1, invRuns: 1, invDepth: 1 }, (x) => { if (tok === M.lbTok && M.lbr[key] && M.lbr[key].busy) { M.lbr[key].busy = x; const el = document.querySelector(".lbc .fr.busy"); if (el && el.lastChild) el.lastChild.textContent = x; } })
+      .then((res) => {
+        if (tok !== M.lbTok || lbState(L).n !== ls.n) return;
+        const se = ((res && res.errors) || []).find((x) => /^(ParserError|SyntaxError)/.test(x));
+        if (se) { M.lbr[key] = { syntax: se }; api.render(); return; }
+        delete M.lbr[key]; lbCommit(L, "pass"); window.scrollTo({ top: 0 }); api.render();
+      })
+      .catch((er) => { if (tok === M.lbTok) { M.lbr[key] = { error: er.message }; api.render(); } });
+  }
+  function writeBody(L) {
+    const bl = LB.blocks(L), ls = lbState(L), n = Math.min(ls.n, bl.length), msg = M.lbmsg[L.id] ? `<div class="verdict good"><b>${esc(M.lbmsg[L.id])}</b></div>` : "";
+    const built = LB.builtText(L, n);
+    const soFar = Object.keys(built).length ? `<details class="iv"><summary>Your project so far</summary>${Object.keys(built).map((f) => `<div class="wpath"><code>${esc(f)}</code></div><pre class="code ro">${hl(built[f])}</pre>`).join("")}</details>` : "";
+    if (n >= bl.length) return `${msg}<div class="verdict good"><b>The whole project is built.</b> Every file is in place and compiles. Next you run it.</div>${soFar}`;
+    const b = bl[n], key = L.id + ":" + n, lv = M.lbh[key] || 0, r = M.lbr[key], tot = b.lines.length;
+    const given = L.files.some((f) => /MockToken/.test(f.name)) ? `<p class="note">The test token <code>src/MockToken.sol</code> is already provided. You build everything else.</p>` : "";
+    let help = "";
+    if (lv >= 1) help += `<div class="lbhelp"><div class="label">The plan, in order</div><ol class="clines">${b.lines.map((x) => `<li><span class="cx">${inline(LB.explain(x.l))}</span></li>`).join("")}</ol></div>`;
+    if (lv >= 2) { const k = Math.min(lv - 1, tot); help += `<div class="label">The code, ${k} of ${tot} lines</div><pre class="code ro">${hl(LB.reveal(b, k))}</pre>`; }
+    const full = lv - 1 >= tot;
+    const btn = lv === 0 ? "I am stuck, show the plan" : full ? "" : lv === 1 ? "Show the first line" : "Show the next line";
+    const busy = r && r.busy;
+    let out = "";
+    if (r && r.busy) out = FL.gradeHtml({ busy: r.busy });
+    else if (r && r.error) out = FL.gradeHtml({ error: r.error });
+    else if (r && r.syntax) out = `<div class="verdict warn"><b>Not yet.</b> The compiler could not read it. ${esc(r.syntax.split("\n")[0])}</div>`;
+    else if (r && r.m) out = `<div class="verdict warn"><b>Not yet.</b> ${r.m.hit} of ${r.m.total} lines are there. Still missing: ${inline(LB.explain(r.m.missing[0]))}</div>`;
+    return `${msg}${given}<div class="gtop"><b>Piece ${n + 1} of ${bl.length}</b><span><code>${esc(b.file)}</code></span></div>${bar(n / bl.length)}
+      <div class="lbc"><h4 class="h4">${esc(b.t)}</h4><p class="say">${inline(b.why)}</p>
+      ${soFar}
+      <label class="label" for="lb-ed">Write it here</label>${FL.kbarHtml("lb-ed")}
+      <textarea id="lb-ed" class="fed" data-lb="${L.id}" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="none" rows="${Math.min(18, Math.max(6, tot + 3))}" placeholder="Type this piece. Tap the plan below if you are not sure where to start.">${esc(ls.d)}</textarea>
+      <div class="frow"><button class="btn primary" data-act="c-lb-check" ${busy ? "disabled" : ""}>Check my code</button>${btn ? `<button class="btn small" data-act="c-lb-hint">${btn}</button>` : ""}${lv >= 1 ? `<button class="btn small" data-act="c-lb-fill">${full ? "Fill it in and move on" : "Skip: fill it in for me"}</button>` : ""}</div>
+      ${out}${help}</div>`;
+  }
   function stageBody(L, st, i, e) {
+    if (st.kind === "write") return writeBody(L);
     const key = L.id + ":" + i, s = S();
     if (st.kind === "exps") {
       const cards = st.exps.map((x, j) => {
@@ -360,6 +415,7 @@ function makeCareer(api) {
     const e = ensureLab(L.id), st = GD(L).stages[i];
     if (!e.ck[i]) {
       const ls = Model.labState(S(), L);
+      if (st.kind === "write" && lbState(L).n >= LB.blocks(L).length) setCk(L, i);
       if (st.kind === "publish" && ls.url) setCk(L, i);
       if (st.kind === "readme" && ls.readmeR === 1) setCk(L, i);
     }
@@ -609,6 +665,9 @@ function makeCareer(api) {
       else if (!t.includes(ed.start) && !t.includes(ed.answer) && t.includes(ed.find)) t = t.replace(ed.find, () => ed.find + (a === "c-g-answer" ? ed.answer : ed.start));
       files[ed.file] = t; storeFiles(L, files); M.wbf[L.id] = ed.file; M.wbr[L.id] = null; api.touch();
     }
+    else if (a === "c-lb-check") { lbCheck(labBy(M.lab)); return "noRender"; }
+    else if (a === "c-lb-hint") { const L = labBy(M.lab), k = L.id + ":" + lbState(L).n, b = LB.blocks(L)[lbState(L).n]; M.lbh[k] = Math.min((M.lbh[k] || 0) + 1, b.lines.length + 1); }
+    else if (a === "c-lb-fill") { lbCommit(labBy(M.lab), "fill"); window.scrollTo({ top: 0 }); }
     else if (a === "c-g-exp") { expRun(labBy(M.lab), +el.dataset.j); return "noRender"; }
     else if (a === "c-g-undo") { restoreSnap(labBy(M.lab)); api.touch(); }
     else if (a === "c-wb-file") { M.wbf[M.lab] = el.dataset.f; }
@@ -677,6 +736,7 @@ function makeCareer(api) {
       s.lw = s.lw || {}; (s.lw[L.id] = s.lw[L.id] || {})[n] = el.value.slice(0, 30000);
       api.saveSoon(); return true;
     }
+    if (el.dataset.lb) { const ls = lbState(labBy(el.dataset.lb)); ls.d = el.value.slice(0, 6000); api.saveSoon(); return true; }
     if (el.dataset.gn) {
       const [id, ix] = el.dataset.gn.split(":"), L = labBy(id), i = +ix, st = GD(L).stages[i], e = ensureLab(id);
       e.n[i] = el.value.slice(0, 800);
