@@ -440,7 +440,7 @@ const FL = (() => {
     broken: () => broken,
     setRunner(f) { runnerOverride = f; },
     split, userPart, fullFile, edStart, mutantsFor, minTests, grade, testSource, runSource, runner,
-    testsHtml, gradeHtml, editorBlock, sandboxHtml, bindKbar, insert, fixQuotes,
+    kbarHtml: kbar, testsHtml, gradeHtml, editorBlock, sandboxHtml, bindKbar, insert, fixQuotes,
     TEMPLATES: FL_TEMPLATES, FMUT, LESSONS: FLESSONS,
   };
 })();

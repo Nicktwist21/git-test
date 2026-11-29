@@ -3,7 +3,7 @@ function makeCareer(api) {
   const esc = api.esc, inline = api.inline, hl = api.hl, plural = api.plural;
   const S = () => api.S();
   const SUBS = [["ready", "Readiness"], ["lab", "Lab"], ["acct", "DeFi"], ["reports", "Reports"], ["jobs", "Jobs"]];
-  const M = { lab: null, acct: null, fnd: null, job: null, jobText: "", jobName: "", acctIn: {}, acctMsg: {}, acctHint: {}, ex: {}, fres: {}, plan: false, copied: "", why: false, savedMsg: "" };
+  const M = { lab: null, acct: null, fnd: null, job: null, jobText: "", jobName: "", acctIn: {}, acctMsg: {}, acctHint: {}, ex: {}, wbf: {}, wbr: {}, wbTok: 0, fres: {}, plan: false, copied: "", why: false, savedMsg: "" };
   const pct = (x) => Math.round(x * 100);
   const bar = (x, cls) => `<div class="bar2 ${cls || ""}"><span style="width:${Math.max(0, Math.min(100, pct(x)))}%"></span></div>`;
   const hrs = (min) => (min >= 90 ? (min / 60).toFixed(min >= 600 ? 0 : 1) + " hours" : Math.round(min) + " minutes");
@@ -195,13 +195,51 @@ function makeCareer(api) {
         <li><b>It names the rule.</b> For DeFi code, write the accounting rule as an inequality and show the test that protects it.</li>
         <li><b>It is safe.</b> Training targets and public post-mortems only. No secrets or RPC keys in git.</li></ul></details>`;
   }
+  /* ---------- in-app workbench: edit the lab files and run their tests here ---------- */
+  const wbOrig = (L) => { const o = {}; L.files.forEach((f) => { o[f.name] = LABFILES[f.key]; }); return o; };
+  const wbFiles = (L) => { const s = S(), o = wbOrig(L), mine = (s.lw && s.lw[L.id]) || {}; for (const k in mine) o[k] = mine[k]; return o; };
+  const wbOpts = (L) => {
+    const t = L.toml || "", g = (re, d) => { const m = re.exec(t); return m ? +m[1] : d; };
+    const inv = /\[invariant\]([\s\S]*)/.exec(t) || ["", ""];
+    return { runs: g(/\[fuzz\][^\[]*runs\s*=\s*(\d+)/, 256), invRuns: +((/runs\s*=\s*(\d+)/.exec(inv[1]) || [0, 96])[1]), invDepth: +((/depth\s*=\s*(\d+)/.exec(inv[1]) || [0, 30])[1]) };
+  };
+  function wbProgress(id, m) { const o = M.wbr[id]; if (!o || !o.busy) return; o.busy = m; const b = document.querySelector("#wb-out .fr.busy"); if (b && b.lastChild) b.lastChild.textContent = m; }
+  function wbHtml(L) {
+    const files = wbFiles(L), names = Object.keys(files), orig = wbOrig(L);
+    const cur = names.includes(M.wbf[L.id]) ? M.wbf[L.id] : names[0];
+    const changed = names.some((n) => files[n] !== orig[n]);
+    const tabs = names.map((n) => `<button class="wtab ${n === cur ? "on" : ""}" data-act="c-wb-file" data-f="${esc(n)}">${esc(n.split("/").pop())}${files[n] !== orig[n] ? " *" : ""}</button>`).join("");
+    const out = M.wbr[L.id];
+    const busy = out && out.busy;
+    return `<div class="wb"><div class="wtabs" role="tablist">${tabs}</div>
+      <div class="wpath"><code>${esc(cur)}</code></div>
+      ${FL.kbarHtml("wb-ed")}
+      <textarea id="wb-ed" class="fed" data-wb="${L.id}" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="none" rows="${Math.min(26, Math.max(12, files[cur].split("\n").length + 1))}">${esc(files[cur])}</textarea>
+      <div class="frow"><button class="btn primary" data-act="c-wb-run" ${busy ? "disabled" : ""}>Run tests</button>
+      <button class="btn small" data-act="c-wb-reset" ${files[cur] === orig[cur] || !(cur in orig) ? "disabled" : ""}>Reset this file</button>
+      ${cur in orig ? "" : `<button class="btn small" data-act="c-wb-del" data-f="${esc(cur)}">Delete this file</button>`}
+      ${changed || names.length > L.files.length ? `<button class="btn small" data-act="c-wb-resetall">Reset all</button>` : ""}</div>
+      <div id="wb-out" aria-live="polite">${out ? (out.busy || out.error ? FL.gradeHtml(out) : FL.testsHtml(out.res)) : ""}</div>
+      <details class="iv"><summary>Add your own file</summary><p class="note">Paste your own contract or test. Files must start with <code>src/</code> or <code>test/</code> and end in <code>.sol</code>. Tests are picked up from every file.</p>
+      <input id="wb-new" class="fld one" placeholder="src/MyContract.sol" autocapitalize="none" autocorrect="off" spellcheck="false"><div class="frow"><button class="btn small" data-act="c-wb-add">Add file</button></div></details>
+      <details class="iv"><summary>Publish from your phone</summary><p class="note">The readiness check wants a public repo link. Copy the whole project, then on github.com create a repo, choose Add file, Create new file, type each path and paste the code.</p><div class="frow">${copyBtn("bundle:" + L.id, "Copy all files")}</div></details></div>`;
+  }
+  const wbBundle = (L) => { const f = wbFiles(L); return Object.keys(f).map((n) => "// ===== " + n + " =====\n" + f[n]).join("\n\n"); };
+  function wbRun(L) {
+    const tok = ++M.wbTok;
+    M.wbr[L.id] = { busy: "Starting the test runner" };
+    api.render();
+    FL.runner(wbFiles(L), wbOpts(L), (m) => { if (tok === M.wbTok) wbProgress(L.id, m); })
+      .then((r) => { if (tok === M.wbTok) { M.wbr[L.id] = { res: r }; api.render(); } })
+      .catch((e) => { if (tok === M.wbTok) { M.wbr[L.id] = { error: e.message }; api.render(); } });
+  }
   function renderLabDetail(L) {
     const s = S(), e = ensureLab(L.id), f = e.f;
     const pre = L.prereq.map((id) => `<button class="mini ${s.status[id] || ""}" data-act="go" data-id="${id}" title="${esc(cBy(id).title)}">${id}</button>`).join("");
     const ac = L.acct.map((id) => `<button class="mini ${Model.acctScore(s, id) >= 0.8 ? "solved" : ""}" data-act="c-go" data-t="acct" data-id="${id}" title="${esc(acctBy(id).title)}">${id}</button>`).join("");
     const ar = L.arena.map((id) => `<button class="mini" data-act="c-go" data-t="arena" data-id="${id}">${id}</button>`).join("");
     const files = L.files.map((x) => `<details class="iv"><summary><code>${esc(x.name)}</code></summary><div class="frow">${copyBtn("file:" + L.id + ":" + x.name, "Copy file")}</div><pre class="code ro">${hl(LABFILES[x.key])}</pre></details>`).join("");
-    const steps = L.steps.map((st, i) => `<li><button class="ckb ${e.ck[i] ? "on" : ""}" data-act="c-lab-ck" data-i="${i}" aria-pressed="${!!e.ck[i]}" aria-label="Step ${i + 1}: ${esc(st.t)}"><span class="ckm" aria-hidden="true">${e.ck[i] ? "✓" : ""}</span><span><b>${esc(st.t)}</b><span class="ckd">${inline(st.d)}</span></span></button></li>`).join("");
+    const steps = L.steps.map((st, i) => `<li><button class="ckb ${e.ck[i] ? "on" : ""}" data-act="c-lab-ck" data-i="${i}" aria-pressed="${!!e.ck[i]}" aria-label="Step ${i + 1}: ${esc(st.t)}"><span class="ckm" aria-hidden="true">${e.ck[i] ? "✓" : ""}</span><span><b>${esc(st.t)}</b><span class="ckd">${inline(L.id !== "L5" && /^Set up/.test(st.t) ? (L.id === "L6" ? "Tap Run tests in the workbench. Then read BetPool.sol and note every place money enters or leaves." : "The files are already loaded in the workbench. Tap Run tests.") : st.d)}</span></span></button></li>`).join("");
     const field = (k, label, rows, ph, ex) => `<label class="label" for="lf-${k}">${label}</label>${ex ? `<button class="link" data-act="c-ex" data-key="${L.id}:${k}">${M.ex[L.id + ":" + k] ? "Hide example" : "Show an example"}</button>${M.ex[L.id + ":" + k] ? `<p class="exbox">${esc(ex)}</p>` : ""}` : ""}<textarea id="lf-${k}" class="fld" rows="${rows}" data-in="lab:${L.id}:${k}" placeholder="${esc(ph)}" spellcheck="false">${esc(f[k] || "")}</textarea>`;
     return `<div class="frow"><button class="btn small" data-act="c-lab-back">All projects</button></div>
       <h2>${esc(L.id)}. ${esc(L.title)}</h2>
@@ -211,10 +249,11 @@ function makeCareer(api) {
       ${L.safety ? `<div class="real"><span class="rl">Safety</span>${inline(L.safety)}</div>` : ""}
       <h3 class="h3">Before you start</h3>
       <div class="pbl"><span class="rsub">Lessons:</span>${pre}</div>${ac ? `<div class="pbl"><span class="rsub">DeFi math:</span>${ac}</div>` : ""}${ar ? `<div class="pbl"><span class="rsub">Arena:</span>${ar}</div>` : ""}
-      <h3 class="h3">1. Setup</h3><ol class="steps">${LAB_SETUP.map((x) => `<li>${inline(x)}</li>`).join("")}</ol>
-      ${L.toml ? `<p class="note">Add this to foundry.toml:</p><pre class="code ro">${esc(L.toml)}</pre>` : ""}
-      <h3 class="h3">2. The code</h3><p class="note">Copy each file into the same path in your project. Read it before you run it.</p>${files}
-      <h3 class="h3">3. Run it</h3><pre class="code ro">${esc(L.command)}</pre><div class="frow">${copyBtn("cmd:" + L.id, "Copy command")}</div><p class="note">Expected: ${esc(L.expect)}</p>
+      ${L.id === "L5" ? `<h3 class="h3">1. Setup</h3><ol class="steps">${LAB_SETUP.map((x) => `<li>${inline(x)}</li>`).join("")}</ol>
+      <h3 class="h3">2. The code</h3><p class="note">Fork tests need a live RPC connection, which the in-app runner does not have. This one is the only lab that needs a computer with Foundry. Copy the file into the same path in your project.</p>${files}
+      <h3 class="h3">3. Run it</h3><pre class="code ro">${esc(L.command)}</pre><div class="frow">${copyBtn("cmd:" + L.id, "Copy command")}</div><p class="note">Expected: ${esc(L.expect)}</p>` :
+      `<h3 class="h3">1. Workbench</h3><p class="note">The project is already loaded. Read the files, change them, and run the tests here. Nothing to install. Expected: ${esc(L.expect)}</p>${wbHtml(L)}
+      <details class="iv"><summary>Using your own computer instead</summary><ol class="steps">${LAB_SETUP.map((x) => `<li>${inline(x)}</li>`).join("")}</ol><p class="note">Command: <code>${esc(L.command)}</code></p></details>`}
       <h3 class="h3">4. Work through the steps</h3><p class="note">Tick each step when you have done it. ${Model.labState(s, L).ckN} of ${L.steps.length} so far.</p><ul class="ckl">${steps}</ul>
       <h3 class="h3">5. Write it up</h3><p class="prompt">This is what a reviewer reads. Write it in your own words. The checks below are strict on purpose.</p>
       ${field("target", "Target and pinned version", 2, L.id === "L5" ? "Name of the incident or challenge, commit abc1234, block 20000000" : "Name of the project, commit abc1234 (from git rev-parse HEAD)")}
@@ -390,6 +429,7 @@ function makeCareer(api) {
     else if (a === "c-copy") {
       const key = el.dataset.key; let text = "";
       if (key.startsWith("readme:")) { const L = labBy(key.slice(7)); text = Model.labReadme(L, ensureLab(L.id).f); }
+      else if (key.startsWith("bundle:")) text = wbBundle(labBy(key.slice(7)));
       else if (key.startsWith("file:")) { const [, id, name] = key.split(":"); const L = labBy(id); text = LABFILES[L.files.find((x) => x.name === name).key]; }
       else if (key.startsWith("cmd:")) text = labBy(key.slice(4)).command;
       else if (key.startsWith("t:")) text = acctBy(key.slice(2)).test;
@@ -397,6 +437,15 @@ function makeCareer(api) {
     }
     /* lab */
     else if (a === "c-lab-open") { M.lab = el.dataset.id; ensureLab(M.lab); window.scrollTo({ top: 0 }); }
+    else if (a === "c-wb-file") { M.wbf[M.lab] = el.dataset.f; }
+    else if (a === "c-wb-run") { wbRun(labBy(M.lab)); return "noRender"; }
+    else if (a === "c-wb-reset") { const L = labBy(M.lab), n = M.wbf[M.lab]; if (s.lw && s.lw[L.id]) { delete s.lw[L.id][n]; api.touch(); } }
+    else if (a === "c-wb-resetall") { delete s.lw[M.lab]; M.wbr[M.lab] = null; api.touch(); }
+    else if (a === "c-wb-del") { const L = labBy(M.lab); if (s.lw && s.lw[L.id]) { delete s.lw[L.id][el.dataset.f]; M.wbf[L.id] = ""; api.touch(); } }
+    else if (a === "c-wb-add") {
+      const L = labBy(M.lab), inp = document.getElementById("wb-new"), n = (inp && inp.value.trim()) || "";
+      if (/^(src|test)\/[\w.\-\/]{1,50}\.sol$/.test(n) && !n.includes("..")) { s.lw = s.lw || {}; (s.lw[L.id] = s.lw[L.id] || {})[n] = n.startsWith("test/") ? "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.20;\n\nimport {Test} from \"forge-std/Test.sol\";\n\n" : "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.20;\n\n"; M.wbf[L.id] = n; api.touch(); }
+    }
     else if (a === "c-lab-back") { M.lab = null; window.scrollTo({ top: 0 }); }
     else if (a === "c-lab-ck") { const e = ensureLab(M.lab), i = +el.dataset.i; e.ck[i] = !e.ck[i]; api.touch(); }
     else if (a === "c-lab-cmd") { const L = labBy(M.lab); ensureLab(M.lab).f.command = L.command; }
@@ -448,8 +497,14 @@ function makeCareer(api) {
 
   /* typing: store without re-rendering so focus is kept */
   function input(el) {
+    const s = S();
+    if (el.dataset.wb) {
+      const L = labBy(el.dataset.wb), n = M.wbf[L.id] || L.files[0].name;
+      s.lw = s.lw || {}; (s.lw[L.id] = s.lw[L.id] || {})[n] = el.value.slice(0, 30000);
+      api.saveSoon(); return true;
+    }
     const spec = el.dataset.in; if (!spec) return false;
-    const s = S(), p = spec.split(":");
+    const p = spec.split(":");
     if (p[0] === "lab") {
       const e = ensureLab(p[1]); e.f[p[2]] = el.value.slice(0, p[2] === "proves" || p[2] === "stops" ? 1200 : 300);
       const live = document.getElementById("lab-live"); if (live) live.innerHTML = labLive(labBy(p[1]));

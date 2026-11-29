@@ -9,7 +9,7 @@
   const DAILY_GOAL = 3;
 
   const today = () => { const d = new Date(); return Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000); };
-  const fresh = () => ({ v: 4, status: {}, hints: {}, drafts: {}, sbx: "", cid: "1.1", view: "today", sr: {}, act: {}, notes: {}, cal: [], arena: {}, ad: null, weak: {},
+  const fresh = () => ({ v: 4, status: {}, hints: {}, drafts: {}, lw: {}, sbx: "", cid: "1.1", view: "today", sr: {}, act: {}, notes: {}, cal: [], arena: {}, ad: null, weak: {},
     lab: {}, acct: {}, fnd: {}, jobs: [], role: "engineer", csub: "ready", mpd: 45, dpw: 5, hist: [], bk: 0, t: 0, rs: 0 });
   let S = fresh();
   const mem = { sel: {}, wrong: {}, res: {}, conf: {}, rdraft: {}, confirm: false, msg: null, backup: false, note: "", copied: "", stored: true,
@@ -48,6 +48,12 @@
     if (raw.status && typeof raw.status === "object") for (const id in raw.status) if (byId[id] && (raw.status[id] === "solved" || raw.status[id] === "revealed")) o.status[id] = raw.status[id];
     if (raw.hints && typeof raw.hints === "object") for (const id in raw.hints) if (byId[id] && Number.isFinite(+raw.hints[id])) o.hints[id] = Math.max(0, Math.min(byId[id].hints.length, Math.floor(+raw.hints[id])));
     if (raw.drafts && typeof raw.drafts === "object") for (const id in raw.drafts) if (byId[id] && typeof raw.drafts[id] === "string" && raw.drafts[id].length < 60000) o.drafts[id] = raw.drafts[id];
+    if (raw.lw && typeof raw.lw === "object") LAB.forEach((L) => {
+      const e = raw.lw[L.id]; if (!e || typeof e !== "object") return;
+      const m = {}; let n = 0;
+      for (const k in e) if (/^(src|test)\/[\w.\-\/]{1,50}\.sol$/.test(k) && !k.includes("..") && typeof e[k] === "string" && e[k].length < 30000 && n++ < 8) m[k] = e[k];
+      if (Object.keys(m).length) o.lw[L.id] = m;
+    });
     if (typeof raw.sbx === "string" && raw.sbx.length < 60000) o.sbx = raw.sbx;
     if (byId[raw.cid]) o.cid = raw.cid;
     if (VIEWS.includes(raw.view)) o.view = raw.view;
@@ -247,6 +253,7 @@
     for (const id in inc.hints) S.hints[id] = Math.max(S.hints[id] || 0, inc.hints[id]);
     for (const id in inc.drafts) if (S.drafts[id] == null) S.drafts[id] = inc.drafts[id];
     if (!S.sbx && inc.sbx) S.sbx = inc.sbx;
+    for (const id in inc.lw) if (!S.lw[id]) S.lw[id] = inc.lw[id];
     for (const id in inc.sr) { if (!S.sr[id]) { S.sr[id] = inc.sr[id]; n++; } else if (inc.sr[id].box > S.sr[id].box) { S.sr[id] = inc.sr[id]; } }
     for (const d in inc.act) S.act[d] = Math.max(S.act[d] || 0, inc.act[d]);
     for (const id in inc.notes) if (!S.notes[id]) { S.notes[id] = inc.notes[id]; n++; }
@@ -789,7 +796,7 @@
       else if (rv && mem.review.done) renderReviewDone(); else renderChallenge();
     }
     else if (S.view === "arena") renderArena();
-    else if (S.view === "career") CAR.render($("#career"));
+    else if (S.view === "career") { CAR.render($("#career")); FL.bindKbar($("#career")); }
     else if (S.view === "playbook") renderPlaybook();
     else renderRoadmap();
     $("#reset").textContent = mem.confirm ? "Click again to erase progress" : "Reset progress";
@@ -1054,7 +1061,7 @@
     save(); render();
   });
 
-  document.addEventListener("input", (e) => { if (e.target && e.target.dataset && e.target.dataset.in) CAR.input(e.target); });
+  document.addEventListener("input", (e) => { if (e.target && e.target.dataset && (e.target.dataset.in || e.target.dataset.wb)) CAR.input(e.target); });
   window.addEventListener("online", cloudSoon);
   cloudInit(0);
   /* second-copy restore: if localStorage came back empty or older than IndexedDB, merge IndexedDB in */
